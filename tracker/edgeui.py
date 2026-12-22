@@ -20,7 +20,10 @@ if TYPE_CHECKING:
 
 FREE_CHAINS = [(1, "Ethereum"), (42161, "Arbitrum"), (137, "Polygon")]
 POLL_SEC = 30
-VERDICT_COLOR = {"Умный": theme.GOOD, "Средне": theme.MUTED, "Чаще в минус": theme.BAD, "Мало данных": theme.FAINT}
+VERDICT_COLOR = {"Smart": theme.GOOD, "Average": theme.MUTED, "Mostly losing": theme.BAD, "Not enough data": theme.FAINT}
+# scores saved by the earlier Russian version of the app
+LEGACY = {"Умный": "Smart", "Средне": "Average", "Чаще в минус": "Mostly losing", "Мало данных": "Not enough data",
+          "умный": "smart"}
 
 
 def pct(v) -> str:
@@ -78,14 +81,14 @@ class Watcher(QObject):
     def state(self) -> str:
         n = len(self.targets())
         if not self.enabled:
-            return "Слежка на паузе."
+            return "Watching is paused."
         if not self.db.get_setting("etherscan_key"):
-            return "Нет ключа Etherscan — слежка не работает (раздел «Настройки»)."
+            return "No Etherscan key — watching is off (see Settings)."
         if not n:
-            return "Слежка включена, но следить не за кем: добавьте кошелёк."
-        last = f" · последняя проверка {self.last_ok.astimezone():%H:%M:%S}" if self.last_ok else ""
-        err = f" · ошибка: {self.errors[-1][:80]}" if self.errors else ""
-        return f"Слежу за кошельками: {n}, проверка каждые {POLL_SEC} с{last}{err}"
+            return "Watching is on, but there is nothing to watch: add a wallet."
+        last = f" · last check {self.last_ok.astimezone():%H:%M:%S}" if self.last_ok else ""
+        err = f" · error: {self.errors[-1][:80]}" if self.errors else ""
+        return f"Watching wallets: {n}, checking every {POLL_SEC} s{last}{err}"
 
     def tick(self):
         key = self.db.get_setting("etherscan_key")
@@ -160,13 +163,13 @@ class EdgePage(QWidget):
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(12)
         root.addLayout(page_header(
-            "Слежка и сигналы",
-            "Всё на открытых данных блокчейна, но то, что другие не считают: кто покупает раньше роста, кто за кем "
-            "стоит, что появилось только что — и оповещение в момент сделки.", "Сигналы и данные"))
+            "Watch and signals",
+            "All from public blockchain data, but what others don't compute: who buys before a rise, who is behind whom, "
+            "what just launched — and an alert the moment a trade happens.", "Signals and data"))
         self.tabs = QTabWidget()
         self.tabs.setObjectName("edgeTabs")
-        for w, ic, name in [(self._tab_watch(), "bell", "Слежка и сигналы"), (self._tab_smart(), "target", "Умные кошельки"),
-                            (self._tab_new(), "star", "Новые токены"), (self._tab_links(), "link", "Связанные кошельки")]:
+        for w, ic, name in [(self._tab_watch(), "bell", "Alerts"), (self._tab_smart(), "target", "Smart wallets"),
+                            (self._tab_new(), "star", "New tokens"), (self._tab_links(), "link", "Linked wallets")]:
             self.tabs.addTab(w, icons.icon(ic, theme.MUTED, theme.ACCENT, 16), name)
         self.tabs.setIconSize(QSize(16, 16))
         self.tabs.currentChanged.connect(self._tab_icons)
@@ -185,33 +188,33 @@ class EdgePage(QWidget):
         L = QVBoxLayout(w)
         L.setContentsMargins(0, 12, 0, 0)
         L.setSpacing(10)
-        L.addWidget(label("Добавьте кошельки (кит, «умный» кошелёк, бот) — программа проверяет их каждые 30 секунд "
-                          "и сразу сообщает у часов Windows: что купил или продал, сколько, за сколько, и новый ли это "
-                          "токен. Задержка — 30–60 секунд после сделки.", "hint", wrap=True))
+        L.addWidget(label("Add wallets (a whale, a smart wallet, a bot) — the app checks them every 30 seconds "
+                          "and shows a Windows notification right away: what was bought or sold, how much, for how much, and whether "
+                          "the token is new. Delay: 30–60 seconds after the trade.", "hint", wrap=True))
         bar = QHBoxLayout()
         self.watch_state = label("", "faint", wrap=True)
         bar.addWidget(self.watch_state, 1)
         self.pause_btn = button("", "", self._toggle_watch)
         bar.addWidget(self.pause_btn)
-        bar.addWidget(button("＋ Добавить кошелёк", "primary", self._add_wallet))
+        bar.addWidget(button("＋ Add wallet", "primary", self._add_wallet))
         L.addLayout(bar)
-        L.addWidget(label("Сигналы — сделки кошельков из наблюдения", "section"))
-        self.sig = make_table(["Когда (ваше время)", "Как давно", "Кошелёк", "Действие", "Токен", "Количество",
-                               "≈ $", "Чем платил / что получил", "Пометка"])
+        L.addWidget(label("Signals — trades by watched wallets", "section"))
+        self.sig = make_table(["When (your time)", "How long ago", "Wallet", "Action", "Token", "Amount",
+                               "≈ $", "Paid with / received", "Note"])
         self.sig.cellDoubleClicked.connect(self._sig_open)
         self.sig.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.sig.customContextMenuRequested.connect(self._sig_menu)
-        L.addWidget(with_empty(self.sig, "Сигналов пока нет. Они появятся, как только кошелёк из списка ниже "
-                                         "что-то купит или продаст."), 3)
-        L.addWidget(label("Кошельки в наблюдении", "section"))
-        self.wl = make_table(["Подпись", "Адрес", "Сеть", "Оценка", "Оповещения", "Добавлен"])
+        L.addWidget(with_empty(self.sig, "No signals yet. They appear as soon as a wallet in the list below "
+                                         "buys or sells something."), 3)
+        L.addWidget(label("Watched wallets", "section"))
+        self.wl = make_table(["Label", "Address", "Network", "Score", "Alerts", "Added"])
         self.wl.cellDoubleClicked.connect(lambda r, _c: self.win.open_wallet(*self._wl_row(r)))
         self.wl.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.wl.customContextMenuRequested.connect(self._wl_menu)
-        L.addWidget(with_empty(self.wl, "Список пуст. Нажмите «Добавить кошелёк» или «Следить» у "
-                                        "найденного покупателя."), 2)
-        L.addWidget(label("Двойной щелчок по сигналу — сделка на blockscan · по кошельку — его покупки · "
-                          "правый щелчок — оценить, найти связи, выключить оповещения, удалить.", "faint", wrap=True))
+        L.addWidget(with_empty(self.wl, "The list is empty. Click Add wallet, or Watch on "
+                                        "a buyer you found."), 2)
+        L.addWidget(label("Double-click a signal to open the trade on blockscan · a wallet to see its buys · "
+                          "right-click to score, find links, mute alerts or remove.", "faint", wrap=True))
         return w
 
     def _tab_icons(self, cur: int):
@@ -228,18 +231,18 @@ class EdgePage(QWidget):
             except StopIteration:
                 cname = str(w["chain_id"])
             on = w["alerts"] is None or w["alerts"]
-            verdict = w["smart"] or "не оценён"
-            vals = [item(w["label"] or "без подписи", data=(w["address"], w["chain_id"])), item(w["address"], mono=True),
+            verdict = LEGACY.get(w["smart"], w["smart"]) or "not scored"
+            vals = [item(w["label"] or "no label", data=(w["address"], w["chain_id"])), item(w["address"], mono=True),
                     item(cname), item(verdict + (f" — {w['score']}" if w["score"] else "")),
-                    item("вкл" if on else "выкл"), item((w["added_at"] or "").replace("T", " ")[:16])]
+                    item("on" if on else "off"), item((w["added_at"] or "").replace("T", " ")[:16])]
             for c, it in enumerate(vals):
-                if c == 3 and w["smart"] in VERDICT_COLOR:
-                    it.setForeground(QColor(VERDICT_COLOR[w["smart"]]))
+                if c == 3 and verdict in VERDICT_COLOR:
+                    it.setForeground(QColor(VERDICT_COLOR[verdict]))
                 self.wl.setItem(r, c, it)
         self.wl.resizeColumnsToContents()
         self._fill_signals()
         on = self.watcher_enabled()
-        self.pause_btn.setText("Пауза" if on else "Включить слежку")
+        self.pause_btn.setText("Pause" if on else "Resume watching")
         self.pause_btn.setIcon(icons.icon("pause" if on else "play", theme.MUTED, theme.TEXT, 16))
         if hasattr(self, "watcher"):
             self.watch_state.setText(self.watcher.state())
@@ -249,7 +252,7 @@ class EdgePage(QWidget):
 
     def _fill_signals(self):
         names = {a: lbl for (a, _c), lbl in self.db.watched().items()}
-        smart = {r["address"] for r in self.db.wallets() if r["smart"] == "Умный"}
+        smart = {r["address"] for r in self.db.wallets() if r["smart"] in ("Smart", "Умный")}
         rows = self.db.signals()
         self.sig.setRowCount(len(rows))
         for r, s in enumerate(rows):
@@ -257,12 +260,12 @@ class EdgePage(QWidget):
             who = (("★ " if s["address"] in smart else "") + (names.get(s["address"]) or short(s["address"])))
             mark = []
             if s["new_token"]:
-                mark.append(f"новый токен: {s['pool_age_h']:.0f} ч" if s["pool_age_h"] is not None else "новый токен")
+                mark.append(f"new token: {s['pool_age_h']:.0f} h" if s["pool_age_h"] is not None else "new token")
             if s["address"] in smart:
-                mark.append("умный кошелёк")
+                mark.append("smart wallet")
             vals = [item(t.astimezone().strftime("%d.%m.%Y %H:%M:%S"), data=s["hash"]), item(ago(t)),
                     item(who, data=(s["address"], s["chain_id"])),
-                    item("▲ купил" if s["side"] == "buy" else "▼ продал"), item(s["token"]),
+                    item("▲ bought" if s["side"] == "buy" else "▼ sold"), item(s["token"]),
                     item(finder.fmt(s["amount"]), True), item(finder.fmt(s["usd"]) if s["usd"] else "—", True),
                     item(s["paid"] or ""), item(" · ".join(mark))]
             for c, it in enumerate(vals):
@@ -281,15 +284,15 @@ class EdgePage(QWidget):
 
     def _add_wallet(self):
         from PySide6.QtWidgets import QInputDialog
-        text, ok = QInputDialog.getText(self, "Следить за кошельком", "Адрес кошелька (0x…):")
+        text, ok = QInputDialog.getText(self, "Watch a wallet", "Wallet address (0x…):")
         a = (text or "").strip().lower()
         if not ok or not a:
             return
         if not (a.startswith("0x") and len(a) == 42):
-            QMessageBox.information(self, APP_NAME, "Адрес должен начинаться с 0x и состоять из 42 символов.")
+            QMessageBox.information(self, APP_NAME, "The address must start with 0x and be 42 characters long.")
             return
         names = [n for _, n in FREE_CHAINS]
-        name, ok = QInputDialog.getItem(self, "Сеть", "В какой сети следить:", names, 0, False)
+        name, ok = QInputDialog.getItem(self, "Network", "Network to watch:", names, 0, False)
         if ok:
             self.win.watch(a, dict((n, c) for c, n in FREE_CHAINS)[name])
 
@@ -301,14 +304,14 @@ class EdgePage(QWidget):
         row = [w for w in self.db.wallets() if w["address"] == a and w["chain_id"] == c][0]
         on = row["alerts"] is None or row["alerts"]
         m = QMenu(self)
-        m.addAction("Открыть покупки", lambda: self.win.open_wallet(a, c))
-        m.addAction(icons.icon("target", theme.MUTED), "Оценить: умный ли кошелёк", lambda: self.score_many([a], c))
-        m.addAction(icons.icon("link", theme.MUTED), "Найти связанные кошельки", lambda: self.run_links([a], c))
-        m.addAction("Выключить оповещения" if on else "Включить оповещения",
+        m.addAction("Open buys", lambda: self.win.open_wallet(a, c))
+        m.addAction(icons.icon("target", theme.MUTED), "Score: is it a smart wallet", lambda: self.score_many([a], c))
+        m.addAction(icons.icon("link", theme.MUTED), "Find linked wallets", lambda: self.run_links([a], c))
+        m.addAction("Mute alerts" if on else "Unmute alerts",
                     lambda: (self.db.wallet_set(a, c, alerts=0 if on else 1), self.reload()))
-        m.addAction("Копировать адрес", lambda: copy(a))
+        m.addAction("Copy address", lambda: copy(a))
         m.addSeparator()
-        m.addAction("Удалить из наблюдения", lambda: (self.db.delete_wallet(a, c), self.reload()))
+        m.addAction("Stop watching", lambda: (self.db.delete_wallet(a, c), self.reload()))
         m.exec(self.wl.viewport().mapToGlobal(pos))
 
     def _sig_open(self, r, _c):
@@ -323,14 +326,14 @@ class EdgePage(QWidget):
         a, c = self.sig.item(idx.row(), 2).data(Qt.ItemDataRole.UserRole)
         h = self.sig.item(idx.row(), 0).data(Qt.ItemDataRole.UserRole)
         m = QMenu(self)
-        m.addAction("Сделка на blockscan", lambda: open_url(crypto.blockscan_tx_url(h)))
-        m.addAction("Покупки этого кошелька", lambda: self.win.open_wallet(a, c))
+        m.addAction("Trade on blockscan", lambda: open_url(crypto.blockscan_tx_url(h)))
+        m.addAction("This wallet's buys", lambda: self.win.open_wallet(a, c))
         m.addSeparator()
-        m.addAction("Очистить все сигналы", self._clear_signals)
+        m.addAction("Clear all signals", self._clear_signals)
         m.exec(self.sig.viewport().mapToGlobal(pos))
 
     def _clear_signals(self):
-        if QMessageBox.question(self, APP_NAME, "Удалить все сигналы из списка? Слежка продолжится.") \
+        if QMessageBox.question(self, APP_NAME, "Remove all signals from the list? Watching will continue.") \
                 == QMessageBox.StandardButton.Yes:
             self.db.clear_signals()
             self._fill_signals()
@@ -338,21 +341,21 @@ class EdgePage(QWidget):
     def _on_signals(self, sigs: list):
         self._fill_signals()
         names = {a: lbl for (a, _c), lbl in self.db.watched().items()}
-        smart = {r["address"] for r in self.db.wallets() if r["smart"] == "Умный"}
+        smart = {r["address"] for r in self.db.wallets() if r["smart"] in ("Smart", "Умный")}
         for s in sigs[-3:]:
             who = names.get(s.address) or short(s.address)
-            title = ("★ Умный кошелёк " if s.address in smart else "Кошелёк ") + who
-            verb = "купил" if s.side == "buy" else "продал"
+            title = ("★ Smart wallet " if s.address in smart else "Wallet ") + who
+            verb = "bought" if s.side == "buy" else "sold"
             txt = f"{verb} {finder.fmt(s.amount)} {s.token}"
             if s.usd:
                 txt += f" (≈ ${finder.fmt(s.usd)})"
             if s.paid:
-                txt += f" · {'за' if s.side == 'buy' else 'получил'} {s.paid}"
+                txt += f" · {'for' if s.side == 'buy' else 'got'} {s.paid}"
             if s.new_token:
-                txt += f" · новый токен: {s.pool_age_h:.0f} ч"
+                txt += f" · new token: {s.pool_age_h:.0f} h"
             self.win.notify(title, txt)
         if len(sigs) > 3:
-            self.win.notify("Ещё сигналы", f"И ещё {len(sigs) - 3} — откройте «Слежка и сигналы».")
+            self.win.notify("More signals", f"And {len(sigs) - 3} more — open Watch and signals.")
 
     # ------------------------------------------------------------ 2. умные кошельки
     def _tab_smart(self) -> QWidget:
@@ -360,56 +363,56 @@ class EdgePage(QWidget):
         L = QVBoxLayout(w)
         L.setContentsMargins(0, 12, 0, 0)
         L.setSpacing(10)
-        L.addWidget(label("«Умный» кошелёк — тот, кто раз за разом покупает до роста. Проверяю по фактам: цена входа — "
-                          "сколько он реально заплатил, цена через сутки — по настоящим сделкам в блокчейне. Если через "
-                          "сутки токеном уже не торгуют, это считается неудачей. Умный = 60 %+ покупок выросли на 10 %+, "
-                          "минимум 4 оценённые покупки.", "hint", wrap=True))
+        L.addWidget(label("A smart wallet is one that buys before a rise again and again. Checked on facts: the entry price is "
+                          "what it actually paid, the price 24 h later comes from real on-chain trades. If a token stops "
+                          "trading within 24 h, it counts as a loss. Smart = 60%+ of buys rose 10%+, "
+                          "with at least 4 scored buys.", "hint", wrap=True))
         r1 = QHBoxLayout()
         self.sm_token = QLineEdit()
-        self.sm_token.setPlaceholderText("Монета, которая выросла: PEPE, LINK или 0x-контракт")
+        self.sm_token.setPlaceholderText("A coin that went up: PEPE, LINK or a 0x contract")
         self.sm_token.returnPressed.connect(self._discover)
         self.sm_days = QComboBox()
         for d in (7, 14, 30):
-            self.sm_days.addItem(f"рост за {d} дн", d)
+            self.sm_days.addItem(f"rise over {d} days", d)
         self.sm_days.setCurrentIndex(1)
         r1.addWidget(self.sm_token, 1)
         r1.addWidget(self.sm_days)
-        r1.addWidget(button("Найти, кто купил до роста", "primary", self._discover))
+        r1.addWidget(button("Find who bought before the rise", "primary", self._discover))
         L.addLayout(r1)
         r2 = QHBoxLayout()
         self.sm_addr = QLineEdit()
-        self.sm_addr.setPlaceholderText("Или проверьте один кошелёк: 0x… (можно несколько через пробел)")
+        self.sm_addr.setPlaceholderText("Or check a wallet: 0x… (several separated by spaces)")
         self.sm_addr.returnPressed.connect(self._score_input)
         self.sm_chain = chain_combo()
         r2.addWidget(self.sm_addr, 1)
         r2.addWidget(self.sm_chain)
-        r2.addWidget(button("Оценить", "", self._score_input))
+        r2.addWidget(button("Score", "", self._score_input))
         L.addLayout(r2)
         self.sm_info = label("", "botText", wrap=True)
         self.sm_info.setTextFormat(Qt.TextFormat.RichText)
         L.addWidget(self.sm_info)
-        self.sm = make_table(["Кошелёк", "Оценка", "Факты", "Медиана за 24 ч", "Лучший рост за 24 ч",
-                              "Последняя покупка", "В наблюдении"])
+        self.sm = make_table(["Wallet", "Score", "Facts", "Median 24 h", "Best 24 h rise",
+                              "Last buy", "Watched"])
         self.sm.itemSelectionChanged.connect(self._smart_detail)
         self.sm.cellDoubleClicked.connect(lambda r, _c: self.win.open_wallet(self.sm_scores[r].address,
                                                                              self.sm_scores[r].chain_id))
-        L.addWidget(with_empty(self.sm, "Введите монету, которая сильно выросла, — найду кошельки, купившие её "
-                                        "перед ростом, и проверю, повторяют ли они это на других монетах."), 2)
+        L.addWidget(with_empty(self.sm, "Enter a coin that rose sharply — I'll find wallets that bought it "
+                                        "before the rise and check whether they repeat it on other coins."), 2)
         acts = QHBoxLayout()
-        acts.addWidget(button("🔔 Следить за всеми «умными»", "primary", self._watch_smart))
-        acts.addWidget(button("🔔 Следить за выбранным", "", self._watch_selected))
-        acts.addWidget(button("🔗 Связи между ними", "", lambda: self.run_links(
+        acts.addWidget(button("🔔 Watch all smart wallets", "primary", self._watch_smart))
+        acts.addWidget(button("🔔 Watch selected", "", self._watch_selected))
+        acts.addWidget(button("🔗 Links between them", "", lambda: self.run_links(
             [s.address for s in self.sm_scores], self.sm_scores[0].chain_id) if self.sm_scores else None))
-        acts.addWidget(button("Excel", "", lambda: self.win.export(self.sm, "умные_кошельки")))
+        acts.addWidget(button("Excel", "", lambda: self.win.export(self.sm, "smart_wallets")))
         acts.addStretch(1)
         L.addLayout(acts)
-        L.addWidget(label("Покупки выбранного кошелька и что было с ценой:", "section"))
-        self.sm_det = make_table(["Токен", "Купил (ваше время)", "Количество", "Заплатил", "Цена покупки $",
-                                  "Через 24 ч", "Максимум за 24 ч", "Сейчас", "Пояснение"])
+        L.addWidget(label("Buys of the selected wallet and what the price did:", "section"))
+        self.sm_det = make_table(["Token", "Bought (your time)", "Amount", "Paid", "Buy price $",
+                                  "After 24 h", "24 h high", "Now", "Notes"])
         self.sm_det.cellDoubleClicked.connect(self._smart_tx)
         L.addWidget(self.sm_det, 2)
-        L.addWidget(label("Прошлые результаты не обещают будущих: это статистика по открытым данным, а не инсайд. "
-                          "Двойной щелчок по покупке — сама сделка на blockscan.", "faint", wrap=True))
+        L.addWidget(label("Past results don't guarantee future ones: these are statistics on public data, not inside information. "
+                          "Double-click a buy to open the trade on blockscan.", "faint", wrap=True))
         self.sm_scores: list[edge.Score] = []
         return w
 
@@ -423,27 +426,27 @@ class EdgePage(QWidget):
             return
         days = self.sm_days.currentData()
         self.tabs.setCurrentIndex(1)
-        self.sm_info.setText(f"● Ищу самый сильный рост {q} за {days} дн, покупателей перед ним и проверяю их "
-                             "историю. Это займёт несколько минут.")
+        self.sm_info.setText(f"● Looking for the strongest rise of {q} over {days} days, the buyers before it, and checking their "
+                             "history. This takes a few minutes.")
 
         def done(d: edge.Discovery):
             a, b = d.window
             self.sm_info.setText(
-                f"<b>{d.token.symbol}</b>: самый сильный рост — <b>+{d.pump_pct * 100:.0f} %</b> за сутки начиная с "
-                f"<b>{d.pump_from.astimezone():%d.%m.%Y %H:%M}</b> (ваше время). Покупатели с "
-                f"{a.astimezone():%d.%m %H:%M} до {b.astimezone():%H:%M}: {len(d.buyers)}, проверил историю "
-                f"{len(d.scores)} крупнейших. Умных: <b>{sum(s.smart for s in d.scores)}</b>."
+                f"<b>{d.token.symbol}</b>: strongest rise — <b>+{d.pump_pct * 100:.0f}%</b> in 24 h starting "
+                f"<b>{d.pump_from.astimezone():%d.%m.%Y %H:%M}</b> (your time). Buyers from "
+                f"{a.astimezone():%d.%m %H:%M} to {b.astimezone():%H:%M}: {len(d.buyers)}, checked the history of the "
+                f"{len(d.scores)} largest. Smart: <b>{sum(s.smart for s in d.scores)}</b>."
                 + (f"<br><span style='color:{theme.WARN}'>{d.note}</span>" if d.note else ""))
             self._show_scores(d.scores)
 
-        self.win.run(lambda progress: edge.discover(key, q, progress, days), done, "Умные кошельки",
+        self.win.run(lambda progress: edge.discover(key, q, progress, days), done, "Smart wallets",
                      on_fail=lambda m: self.sm_info.setText(f"<span style='color:{theme.BAD}'>{m.splitlines()[0]}</span>"))
 
     def _score_input(self):
         addrs = [x.lower() for x in self.sm_addr.text().replace(",", " ").split() if x.lower().startswith("0x")
                  and len(x) == 42]
         if not addrs:
-            QMessageBox.information(self, APP_NAME, "Вставьте адрес кошелька: 0x и ещё 40 символов.")
+            QMessageBox.information(self, APP_NAME, "Paste a wallet address: 0x plus 40 characters.")
             return
         self.score_many(addrs, self.sm_chain.currentData())
 
@@ -454,37 +457,37 @@ class EdgePage(QWidget):
             return
         self.win.go_edge(1)
         addrs = list(dict.fromkeys(a.lower() for a in addrs))[:25]
-        self.sm_info.setText(f"● Проверяю {len(addrs)} кошел. по их прошлым покупкам…")
+        self.sm_info.setText(f"● Checking {len(addrs)} wallets by their past buys…")
 
         def job(progress):
             ex = crypto.Explorer(key, chain_id)
             out = []
             for i, a in enumerate(addrs, 1):
-                progress(i, len(addrs), f"Кошелёк {i} из {len(addrs)}…")
+                progress(i, len(addrs), f"Wallet {i} of {len(addrs)}…")
                 try:
                     out.append(edge.score_wallet(ex, chain_id, a))
                 except crypto.ApiError as e:
-                    out.append(edge.Score(a, chain_id, verdict="Ошибка", text=str(e)[:120]))
+                    out.append(edge.Score(a, chain_id, verdict="Error", text=str(e)[:120]))
             return out
 
         def done(scores):
             n = sum(s.smart for s in scores)
-            self.sm_info.setText(f"Проверено кошельков: {len(scores)}. Умных: <b>{n}</b>.")
+            self.sm_info.setText(f"Wallets checked: {len(scores)}. Smart: <b>{n}</b>.")
             self._show_scores(scores)
 
         def fail(m):
-            self.sm_info.setText(f"<span style='color:{theme.BAD}'>Не получилось: {m.splitlines()[0]}</span>")
+            self.sm_info.setText(f"<span style='color:{theme.BAD}'>Didn't work: {m.splitlines()[0]}</span>")
             self.sm_info.setToolTip(m)
 
-        self.win.run(job, done, "Оценка кошельков", on_fail=fail)
+        self.win.run(job, done, "Wallet scoring", on_fail=fail)
 
     def _show_scores(self, scores: list[edge.Score]):
         self.sm_scores = scores
         watched = self.db.watched()
         for s in scores:                     # оценку запоминаем у кошельков из наблюдения
-            if (s.address, s.chain_id) in watched and s.verdict != "Ошибка":
+            if (s.address, s.chain_id) in watched and s.verdict != "Error":
                 self.db.wallet_set(s.address, s.chain_id, smart=s.verdict,
-                                   score=f"{s.hits} из {s.judged}" if s.judged else "")
+                                   score=f"{s.hits} of {s.judged}" if s.judged else "")
         self.sm.setRowCount(len(scores))
         for r, s in enumerate(scores):
             peaks = [b.peak for b in s.buys if b.peak is not None]
@@ -494,7 +497,7 @@ class EdgePage(QWidget):
             vals = [item(s.address, mono=True), v, item(s.text), item(pct(s.median), True),
                     item(pct(max(peaks)) if peaks else "—", True),
                     item(f"{last.astimezone():%d.%m.%Y} ({ago(last)})" if last else "—"),
-                    item("да" if (s.address, s.chain_id) in watched else "")]
+                    item("yes" if (s.address, s.chain_id) in watched else "")]
             for c, it in enumerate(vals):
                 self.sm.setItem(r, c, it)
         fit(self.sm, len(scores))
@@ -531,26 +534,26 @@ class EdgePage(QWidget):
     def _watch_smart(self):
         smart = [s for s in self.sm_scores if s.smart]
         if not smart:
-            QMessageBox.information(self, APP_NAME, "В списке нет кошельков с оценкой «Умный».")
+            QMessageBox.information(self, APP_NAME, "No wallets scored Smart in the list.")
             return
         for s in smart:
-            self.db.save_wallet(s.address, s.chain_id, "умный")
-            self.db.wallet_set(s.address, s.chain_id, smart=s.verdict, score=f"{s.hits} из {s.judged}", alerts=1)
+            self.db.save_wallet(s.address, s.chain_id, "smart")
+            self.db.wallet_set(s.address, s.chain_id, smart=s.verdict, score=f"{s.hits} of {s.judged}", alerts=1)
         self._show_scores(self.sm_scores)
-        self.win.status(f"В наблюдение добавлено умных кошельков: {len(smart)} — оповещу об их сделках.")
+        self.win.status(f"Smart wallets added to watch: {len(smart)} — you'll get alerts on their trades.")
         self.watcher.start()
 
     def _watch_selected(self):
         rows = sorted({i.row() for i in self.sm.selectedIndexes()})
         for r in rows:
             s = self.sm_scores[r]
-            self.db.save_wallet(s.address, s.chain_id, "умный" if s.smart else "")
-            if s.verdict != "Ошибка":
+            self.db.save_wallet(s.address, s.chain_id, "smart" if s.smart else "")
+            if s.verdict != "Error":
                 self.db.wallet_set(s.address, s.chain_id, smart=s.verdict,
-                                   score=f"{s.hits} из {s.judged}" if s.judged else "", alerts=1)
+                                   score=f"{s.hits} of {s.judged}" if s.judged else "", alerts=1)
         if rows:
             self._show_scores(self.sm_scores)
-            self.win.status(f"В наблюдение добавлено: {len(rows)}")
+            self.win.status(f"Added to watch: {len(rows)}")
             self.watcher.start()
 
     # ------------------------------------------------------------ 3. новые токены
@@ -559,36 +562,36 @@ class EdgePage(QWidget):
         L = QVBoxLayout(w)
         L.setContentsMargins(0, 12, 0, 0)
         L.setSpacing(10)
-        L.addWidget(label("Токены, у которых пул появился только что. Для каждого: кто создал и сколько у него "
-                          "токенов, открыт ли код, первые покупатели — и есть ли среди них ваши кошельки из "
-                          "наблюдения (★). Пометки — это факты, а не советы: решение за вами.", "hint", wrap=True))
+        L.addWidget(label("Tokens whose pool just appeared. For each: who created it and how many "
+                          "tokens they hold, whether the code is verified, the first buyers — and whether your watched "
+                          "wallets are among them (★). Flags are facts, not advice: the decision is yours.", "hint", wrap=True))
         r = QHBoxLayout()
         self.nt_chain = chain_combo()
         self.nt_min = QComboBox()
         for v in (10_000, 20_000, 50_000, 100_000):
-            self.nt_min.addItem(f"ликвидность от ${v:,}".replace(",", " "), v)
+            self.nt_min.addItem(f"liquidity from ${v:,}".replace(",", " "), v)
         self.nt_min.setCurrentIndex(1)
         r.addWidget(self.nt_chain)
         r.addWidget(self.nt_min)
-        r.addWidget(button("Найти новые токены", "primary", self._new_tokens))
+        r.addWidget(button("Find new tokens", "primary", self._new_tokens))
         r.addStretch(1)
         L.addLayout(r)
         self.nt_info = label("", "faint", wrap=True)
         L.addWidget(self.nt_info)
-        self.nt = make_table(["Токен", "Пулу", "Ликвидность $", "Объём за 1 ч $", "Покупок / продаж за 1 ч",
-                              "Цена за 1 ч", "У создателя", "Код", "Пометки"])
+        self.nt = make_table(["Token", "Pool age", "Liquidity $", "Volume 1 h $", "Buys / sells 1 h",
+                              "Price 1 h", "Creator holds", "Code", "Flags"])
         self.nt.itemSelectionChanged.connect(self._nt_detail)
-        L.addWidget(with_empty(self.nt, "Нажмите «Найти новые токены»."), 3)
-        L.addWidget(label("Первые покупатели выбранного токена:", "section"))
-        self.nt_b = make_table(["№", "Покупатель", "Количество", "Купил (ваше время)", "Через сколько после запуска",
-                                "Оценка"])
+        L.addWidget(with_empty(self.nt, "Click Find new tokens."), 3)
+        L.addWidget(label("First buyers of the selected token:", "section"))
+        self.nt_b = make_table(["#", "Buyer", "Amount", "Bought (your time)", "Time after launch",
+                                "Score"])
         self.nt_b.cellDoubleClicked.connect(lambda r_, _c: self.win.open_wallet(
             self.nt_b.item(r_, 1).text(), self.nt_cur_chain))
         L.addWidget(self.nt_b, 2)
         acts = QHBoxLayout()
-        acts.addWidget(button("🧠 Оценить первых покупателей", "", lambda: self._nt_buyers_action("score")))
-        acts.addWidget(button("🔗 Связаны ли первые покупатели", "", lambda: self._nt_buyers_action("links")))
-        acts.addWidget(button("Токен на GeckoTerminal", "", self._nt_open))
+        acts.addWidget(button("🧠 Score first buyers", "", lambda: self._nt_buyers_action("score")))
+        acts.addWidget(button("🔗 Are first buyers linked", "", lambda: self._nt_buyers_action("links")))
+        acts.addWidget(button("Token on GeckoTerminal", "", self._nt_open))
         acts.addStretch(1)
         L.addLayout(acts)
         self.nt_tokens: list[edge.NewToken] = []
@@ -602,30 +605,30 @@ class EdgePage(QWidget):
             self.win.explorer(chain_id)
             return
         watched = {a: lbl for (a, c), lbl in self.db.watched().items() if c == chain_id}
-        self.nt_info.setText("● Загружаю новые пулы и проверяю каждый токен…")
+        self.nt_info.setText("● Loading new pools and checking each token…")
 
         def job(progress):
             toks = edge.new_tokens(chain_id, min_res)[:20]
             ex = crypto.Explorer(key, chain_id)
             for i, t in enumerate(toks, 1):
-                progress(i, len(toks), f"Проверяю {t.symbol} ({i}/{len(toks)})…")
+                progress(i, len(toks), f"Checking {t.symbol} ({i}/{len(toks)})…")
                 edge.inspect_token(ex, chain_id, t, watched)
             return toks
 
         def done(toks):
             self.nt_tokens, self.nt_cur_chain = toks, chain_id
             star = sum(1 for t in toks if any(f.startswith("★") for f in t.flags))
-            self.nt_info.setText(f"Новых токенов с ликвидностью от ${min_res:,}: {len(toks)}".replace(",", " ")
-                                 + (f" · с вашими кошельками среди первых покупателей: {star}" if star else "")
-                                 + f" · обновлено {datetime.now():%H:%M:%S}")
+            self.nt_info.setText(f"New tokens with liquidity from ${min_res:,}: {len(toks)}".replace(",", " ")
+                                 + (f" · with your wallets among first buyers: {star}" if star else "")
+                                 + f" · updated {datetime.now():%H:%M:%S}")
             self.nt.setRowCount(len(toks))
             for r, t in enumerate(toks):
                 age = (datetime.now(timezone.utc) - t.created).total_seconds() / 3600
-                vals = [item(f"{t.symbol} — {t.name}"[:40]), item(f"{age:.1f} ч" if age < 48 else f"{age / 24:.0f} дн"),
+                vals = [item(f"{t.symbol} — {t.name}"[:40]), item(f"{age:.1f} h" if age < 48 else f"{age / 24:.0f} days"),
                         item(finder.fmt(t.reserve), True), item(finder.fmt(t.vol1h), True),
                         item(f"{t.buys1h} / {t.sells1h}"), item(f"{t.change1h:+.1f} %" if t.change1h is not None else "—"),
                         item(f"{t.creator_pct:.1f} %" if t.creator_pct is not None else "—"),
-                        item({True: "открыт", False: "закрыт", None: "?"}[t.verified]), item(" · ".join(t.flags))]
+                        item({True: "verified", False: "unverified", None: "?"}[t.verified]), item(" · ".join(t.flags))]
                 for c, it in enumerate(vals):
                     if any(f.startswith("★") for f in t.flags):
                         it.setForeground(QColor(theme.WARN))
@@ -635,7 +638,7 @@ class EdgePage(QWidget):
             if toks:
                 self.nt.selectRow(0)
 
-        self.win.run(job, done, "Новые токены",
+        self.win.run(job, done, "New tokens",
                      on_fail=lambda m: self.nt_info.setText(f"<span style='color:{theme.BAD}'>{m.splitlines()[0]}</span>"))
 
     def _nt_selected(self) -> edge.NewToken | None:
@@ -647,14 +650,14 @@ class EdgePage(QWidget):
         if not t:
             return
         watched = {a for (a, c) in self.db.watched() if c == self.nt_cur_chain}
-        smart = {r["address"]: r["smart"] for r in self.db.wallets()}
+        smart = {r["address"]: LEGACY.get(r["smart"], r["smart"]) for r in self.db.wallets()}
         self.nt_b.setRowCount(len(t.first_buyers))
         for r, (a, v, when) in enumerate(t.first_buyers):
             mins = (when - t.created).total_seconds() / 60
             vals = [item(r + 1, True), item(a, mono=True), item(finder.fmt(v), True),
                     item(when.astimezone().strftime("%d.%m.%Y %H:%M:%S")),
-                    item(f"{mins:.0f} мин" if mins >= 0 else "до появления пула"),
-                    item(("★ " if a in watched else "") + (smart.get(a) or ("в наблюдении" if a in watched else "")))]
+                    item(f"{mins:.0f} min" if mins >= 0 else "before the pool appeared"),
+                    item(("★ " if a in watched else "") + (smart.get(a) or ("watched" if a in watched else "")))]
             for c, it in enumerate(vals):
                 self.nt_b.setItem(r, c, it)
         self.nt_b.resizeColumnsToContents()
@@ -662,7 +665,7 @@ class EdgePage(QWidget):
     def _nt_buyers_action(self, what: str):
         t = self._nt_selected()
         if not t or not t.first_buyers:
-            QMessageBox.information(self, APP_NAME, "Выберите токен в таблице выше.")
+            QMessageBox.information(self, APP_NAME, "Select a token in the table above.")
             return
         addrs = [a for a, _, _ in t.first_buyers]
         if what == "score":
@@ -681,18 +684,18 @@ class EdgePage(QWidget):
         L = QVBoxLayout(w)
         L.setContentsMargins(0, 12, 0, 0)
         L.setSpacing(10)
-        L.addWidget(label("Один адрес — найду другие кошельки, вероятно, того же владельца (их пополнял тот же "
-                          "частный источник, или он сам создал и пополнил их). Несколько адресов — проверю, связаны "
-                          "ли они между собой. Общий источник-биржа связью НЕ считается: через биржу пополняются "
-                          "миллионы чужих людей.", "hint", wrap=True))
+        L.addWidget(label("One address — I'll find other wallets likely owned by the same person (funded by the same "
+                          "private source, or created and funded by it). Several addresses — I'll check whether they're linked "
+                          "to each other. A shared exchange source is NOT a link: millions of unrelated people "
+                          "are funded through exchanges.", "hint", wrap=True))
         r = QHBoxLayout()
         self.ln_in = QPlainTextEdit()
-        self.ln_in.setPlaceholderText("0x… — по одному адресу в строке")
+        self.ln_in.setPlaceholderText("0x… — one address per line")
         self.ln_in.setFixedHeight(90)
         col = QVBoxLayout()
         self.ln_chain = chain_combo()
         col.addWidget(self.ln_chain)
-        col.addWidget(button("Найти связи", "primary", self._links_input))
+        col.addWidget(button("Find links", "primary", self._links_input))
         col.addStretch(1)
         r.addWidget(self.ln_in, 1)
         r.addLayout(col)
@@ -700,20 +703,20 @@ class EdgePage(QWidget):
         self.ln_info = label("", "botText", wrap=True)
         self.ln_info.setTextFormat(Qt.TextFormat.RichText)
         L.addWidget(self.ln_info)
-        self.ln = make_table(["Группа", "Кошелёк", "Как связан", "Когда", "Сумма ETH"])
+        self.ln = make_table(["Group", "Wallet", "How linked", "When", "ETH amount"])
         self.ln.cellDoubleClicked.connect(lambda r_, _c: self.win.open_wallet(self.ln.item(r_, 1).text(),
                                                                               self.ln_cur_chain))
-        L.addWidget(with_empty(self.ln, "Вставьте адреса и нажмите «Найти связи». Можно и из других разделов: "
-                                        "кнопка «Связи…» у покупателей и умных кошельков."), 1)
+        L.addWidget(with_empty(self.ln, "Paste addresses and click Find links. You can also start from other sections: "
+                                        "the Links button on buyers and smart wallets."), 1)
         acts = QHBoxLayout()
-        acts.addWidget(button("🔔 Следить за всеми найденными", "", self._links_watch))
-        acts.addWidget(button("🧠 Оценить найденных", "", lambda: self.score_many(
+        acts.addWidget(button("🔔 Watch all found", "", self._links_watch))
+        acts.addWidget(button("🧠 Score found", "", lambda: self.score_many(
             [self.ln.item(i, 1).text() for i in range(self.ln.rowCount())], self.ln_cur_chain)))
-        acts.addWidget(button("Excel", "", lambda: self.win.export(self.ln, "связанные_кошельки")))
+        acts.addWidget(button("Excel", "", lambda: self.win.export(self.ln, "linked_wallets")))
         acts.addStretch(1)
         L.addLayout(acts)
-        L.addWidget(label("Связь — это факт из блокчейна (кто кого пополнял, кто кому переводил), а не доказательство "
-                          "одного владельца: так же поступают, например, семья или компания.", "faint", wrap=True))
+        L.addWidget(label("A link is a blockchain fact (who funded whom, who sent to whom), not proof of "
+                          "a single owner: a family or a company does the same.", "faint", wrap=True))
         self.ln_cur_chain = 1
         return w
 
@@ -721,7 +724,7 @@ class EdgePage(QWidget):
         addrs = [x.strip().lower() for x in self.ln_in.toPlainText().replace(",", " ").split()
                  if x.strip().lower().startswith("0x") and len(x.strip()) == 42]
         if not addrs:
-            QMessageBox.information(self, APP_NAME, "Вставьте хотя бы один адрес: 0x и ещё 40 символов.")
+            QMessageBox.information(self, APP_NAME, "Paste at least one address: 0x plus 40 characters.")
             return
         self.run_links(addrs, self.ln_chain.currentData())
 
@@ -735,7 +738,7 @@ class EdgePage(QWidget):
         self.ln_in.setPlainText("\n".join(addrs))
         self.ln_chain.setCurrentIndex(max(0, self.ln_chain.findData(chain_id)))
         self.ln_cur_chain = chain_id
-        self.ln_info.setText("● Проверяю, откуда приходили деньги и кто кому переводил…")
+        self.ln_info.setText("● Checking where the money came from and who sent to whom…")
         if len(addrs) == 1:
             def job(progress):
                 ex = crypto.Explorer(key, chain_id)
@@ -744,8 +747,8 @@ class EdgePage(QWidget):
             def done(res):
                 found, notes = res
                 self.ln_info.setText(
-                    (f"Найдено кошельков, вероятно связанных с {short(addrs[0])}: <b>{len(found)}</b>." if found else
-                     f"Связанных кошельков у {short(addrs[0])} не найдено.")
+                    (f"Wallets likely linked to {short(addrs[0])}: <b>{len(found)}</b>." if found else
+                     f"No linked wallets found for {short(addrs[0])}.")
                     + ("<br><span style='color:%s'>%s</span>" % (theme.MUTED, " ".join(notes)) if notes else ""))
                 self.ln.setRowCount(len(found))
                 for r, x in enumerate(found):
@@ -762,10 +765,10 @@ class EdgePage(QWidget):
 
             def done(cl: edge.Clusters):
                 in_groups = sum(len(g) for g in cl.groups)
-                txt = (f"Из {len(addrs)} кошельков связаны между собой: <b>{in_groups}</b>, групп: <b>{len(cl.groups)}</b>."
-                       if cl.groups else f"Связей между {len(addrs)} кошельками не найдено — похоже на разных людей.")
+                txt = (f"Of {len(addrs)} wallets, linked to each other: <b>{in_groups}</b>, groups: <b>{len(cl.groups)}</b>."
+                       if cl.groups else f"No links found between the {len(addrs)} wallets — they look like different people.")
                 if cl.skipped:
-                    txt += ("<br><span style='color:%s'>Общие источники, которые не считаю связью: %s</span>"
+                    txt += ("<br><span style='color:%s'>Shared sources not counted as links: %s</span>"
                             % (theme.MUTED, "; ".join(x[:90] for x in cl.skipped[:4])))
                 self.ln_info.setText(txt)
                 rows = []
@@ -775,7 +778,7 @@ class EdgePage(QWidget):
                         for ln in cl.links:
                             if a not in (ln.a, ln.b):
                                 continue
-                            r_ = ln.why if ln.why.startswith("первые деньги") else (
+                            r_ = ln.why if ln.why.startswith("first funds") else (
                                 f"{short(ln.a)} {ln.why} → {short(ln.b)}")
                             if r_ not in reasons:
                                 reasons.append(r_)
@@ -787,15 +790,15 @@ class EdgePage(QWidget):
                 fit(self.ln, len(rows))
                 self.ln.setColumnWidth(2, 560)
 
-        self.win.run(job, done, "Связанные кошельки",
+        self.win.run(job, done, "Linked wallets",
                      on_fail=lambda m: self.ln_info.setText(f"<span style='color:{theme.BAD}'>{m.splitlines()[0]}</span>"))
 
     def _links_watch(self):
         n = 0
         for r in range(self.ln.rowCount()):
-            self.db.save_wallet(self.ln.item(r, 1).text(), self.ln_cur_chain, f"связь · группа {self.ln.item(r, 0).text()}")
+            self.db.save_wallet(self.ln.item(r, 1).text(), self.ln_cur_chain, f"link · group {self.ln.item(r, 0).text()}")
             n += 1
         if n:
             self.reload()
             self.watcher.start()
-            self.win.status(f"В наблюдение добавлено: {n}")
+            self.win.status(f"Added to watch: {n}")

@@ -95,7 +95,7 @@ def _pdf_pages(path: str, progress=None) -> list[Page]:
         total = doc.page_count
         for i, page in enumerate(doc):
             if progress:
-                progress(i, total, f"{os.path.basename(path)}: страница {i + 1} из {total}")
+                progress(i, total, f"{os.path.basename(path)}: page {i + 1} of {total}")
             raw = page.get_text("words")
             if len(raw) > 20:
                 # В PDF уже есть текстовый слой — берём его, это точнее OCR
@@ -116,9 +116,9 @@ def read_file(path: str, progress=None) -> list[Page]:
         return _pdf_pages(path, progress)
     if ext in IMAGE_EXT:
         if progress:
-            progress(0, 1, f"{os.path.basename(path)}: распознавание")
+            progress(0, 1, f"{os.path.basename(path)}: recognizing text")
         return [Page(path, 1, ocr_array(_load_image(path)))]
-    raise ValueError(f"Неподдерживаемый формат: {ext}")
+    raise ValueError(f"Unsupported format: {ext}")
 
 
 def group_rows(words: list[Word]) -> list[list[Word]]:

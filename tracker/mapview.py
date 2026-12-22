@@ -17,12 +17,12 @@ from . import theme
 
 W, H = 168, 50
 KIND = {   # цвет рамки, подпись типа
-    "tx": (theme.ACCENT, "сделка"),
-    "wallet": (theme.INFO, "кошелёк"),
-    "contract": ("#b48cff", "контракт"),
-    "exchange": (theme.MUTED, "биржа"),
-    "token": (theme.ACCENT, "монета"),
-    "pool": ("#b48cff", "пул"),
+    "tx": (theme.ACCENT, "trade"),
+    "wallet": (theme.INFO, "wallet"),
+    "contract": ("#b48cff", "contract"),
+    "exchange": (theme.MUTED, "exchange"),
+    "token": (theme.ACCENT, "coin"),
+    "pool": ("#b48cff", "pool"),
     "btc": ("#f7931a", "bitcoin"),
 }
 EDGE = {"buy": theme.GOOD, "sell": theme.BAD, "fund": theme.MUTED, "link": theme.INFO, "hold": theme.FAINT}
@@ -308,6 +308,6 @@ class MoneyMap(QGraphicsView):
         f.setPointSizeF(10.5)
         p.setFont(f)
         p.drawText(self.viewport().rect().adjusted(40, 0, -40, 0), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-                   "Здесь появится карта денег.\nБросьте скриншот, вставьте хеш или адрес в строку сверху — "
-                   "программа покажет, кто купил, откуда у него деньги и кто с ним связан.\n"
-                   "Щелчок по кошельку раскрывает его дальше.")
+                   "The money map will appear here.\nDrop a screenshot or paste a hash or address into the bar above — "
+                   "the app shows who bought, where their money came from and who they're linked to.\n"
+                   "Click a wallet to expand it.")

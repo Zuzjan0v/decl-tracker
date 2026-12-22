@@ -25,7 +25,7 @@ def _post(path: str, payload: dict, timeout: int = 600) -> dict:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.URLError as e:
-        raise NovaError("Nova AI не отвечает. Запустите NovaAI (ярлык на рабочем столе) и повторите.") from e
+        raise NovaError("Nova AI is not responding. Start Nova AI (Ollama) and try again.") from e
 
 
 def nova_models() -> list[dict]:
@@ -74,21 +74,21 @@ VISION_PROMPT = """Ты извлекаешь данные из скриншот�
 
 
 def nova_read_image(model: str, image: bytes) -> dict:
-    text = nova_chat(model, VISION_PROMPT, "Извлеки данные с этого скриншота.", [image], json_mode=True)
+    text = nova_chat(model, VISION_PROMPT, "Extract the data from this screenshot.", [image], json_mode=True)
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         m = re.search(r"\{.*\}", text, re.S)
         if m:
             return json.loads(m.group(0))
-        raise NovaError("Nova AI вернула ответ не в формате JSON")
+        raise NovaError("Nova AI returned a reply that is not JSON")
 
 
 ANALYST_SYSTEM = (
-    "Ты аналитик. Тебе дают таблицу сделок (облигации из публичных деклараций или переводы токенов). "
-    "Отвечай по-русски, коротко и по делу, опираясь ТОЛЬКО на данные из таблицы. "
-    "Суммы в декларациях — диапазоны, не выдумывай точных цифр. Не давай инвестиционных советов.")
+    "You are an analyst. You get a table of trades (bonds from public disclosures or token transfers). "
+    "Answer in English, briefly and to the point, using ONLY the data in the table. "
+    "Amounts in disclosures are ranges — never invent exact figures. Do not give investment advice.")
 
 
 def nova_analyze(model: str, question: str, table_text: str) -> str:
-    return nova_chat(model, ANALYST_SYSTEM, f"Данные:\n{table_text}\n\nВопрос: {question}")
+    return nova_chat(model, ANALYST_SYSTEM, f"Data:\n{table_text}\n\nQuestion: {question}")

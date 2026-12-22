@@ -122,7 +122,7 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
     tr = OwnerTrace(a, chain_id, is_c, label(chain_id, a))
     keys: list[tuple[str, str]] = []     # (адрес, роль)
     if is_c:
-        progress(0, 0, "Ищу, кто создал контракт…")
+        progress(0, 0, "Finding who created the contract…")
         try:
             src = ex._get(module="contract", action="getsourcecode", address=a)[0]
             tr.contract_name = src.get("ContractName") or ""
@@ -132,20 +132,20 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
             cr = ex._get(module="contract", action="getcontractcreation", contractaddresses=a)[0]
             creator = cr["contractCreator"].lower()
             when = datetime.fromtimestamp(int(cr.get("timestamp") or 0), timezone.utc) if cr.get("timestamp") else None
-            tr.nodes.append(Node(creator, "создатель контракта", label(chain_id, creator), ex.is_contract(creator),
+            tr.nodes.append(Node(creator, "contract creator", label(chain_id, creator), ex.is_contract(creator),
                                  _txcount(ex, creator), when, parent=a))
-            keys.append((creator, "создатель контракта"))
+            keys.append((creator, "contract creator"))
             # адрес, вписанный при создании (часто владелец/админ)
             tail = (cr.get("creationBytecode") or "")[-64:]
             if re.fullmatch(r"0{24}[0-9a-f]{40}", tail or ""):
                 cand = "0x" + tail[-40:]
                 if int(cand, 16) > 0xFFFFFFFF and cand not in (creator, a) and _txcount(ex, cand) > 0:
-                    tr.nodes.append(Node(cand, "адрес из параметров создания контракта",
+                    tr.nodes.append(Node(cand, "address from contract constructor args",
                                          label(chain_id, cand), ex.is_contract(cand), _txcount(ex, cand), parent=a))
-                    keys.append((cand, "из параметров создания"))
+                    keys.append((cand, "from constructor args"))
         except (crypto.ApiError, IndexError, KeyError, TypeError, ValueError):
             pass
-        progress(0, 0, "Смотрю, кто управляет контрактом…")
+        progress(0, 0, "Checking who operates the contract…")
         try:
             rows = ex._get(module="account", action="txlist", address=a, startblock=0, endblock=99999999,
                            page=1, offset=1000, sort="desc")
@@ -157,16 +157,16 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
             for op, n in sorted(cnt.items(), key=lambda kv: -kv[1])[:3]:
                 if n < 5 or any(op == k for k, _ in keys):
                     continue
-                tr.nodes.append(Node(op, f"оператор (отправил {n} из последних {total} вызовов)",
+                tr.nodes.append(Node(op, f"operator (sent {n} of the last {total} calls)",
                                      label(chain_id, op), False, _txcount(ex, op), parent=a))
-                keys.append((op, "оператор"))
+                keys.append((op, "operator"))
             tr.bot_like = total >= 100
         except crypto.ApiError:
             pass
     else:
         n = _txcount(ex, a)
         tr.bot_like = n > 5000
-        keys.append((a, "сам аккаунт"))
+        keys.append((a, "the account itself"))
     # кто пополнял ключевые адреса — поднимаемся до биржи или известной метки
     reach: dict[str, set] = {}
     shown: set = set()
@@ -177,7 +177,7 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
             cur, d = frontier.pop(0)
             if d >= depth:
                 continue
-            progress(0, 0, f"Откуда пришли деньги на {cur[:10]}… (шаг {d + 1})")
+            progress(0, 0, f"Where the money for {cur[:10]}… came from (step {d + 1})")
             for f_addr, val, when in _funders(ex, cur):
                 if f_addr in seen or int(f_addr, 16) == 0:
                     continue
@@ -186,7 +186,7 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
                 reach.setdefault(f_addr, set()).add(k_addr)
                 if (f_addr, cur) not in shown:
                     shown.add((f_addr, cur))
-                    tr.nodes.append(Node(f_addr, f"пополнил {cur[:10]}…", tag, ex.is_contract(f_addr),
+                    tr.nodes.append(Node(f_addr, f"funded {cur[:10]}…", tag, ex.is_contract(f_addr),
                                          _txcount(ex, f_addr), when, f"{val:.4f} ETH", cur))
                 if tag and is_exchange(tag):
                     if all(e[1] != f_addr for e in tr.exchanges):
@@ -200,12 +200,12 @@ def trace_owner(ex: crypto.Explorer, chain_id: int, address: str, progress=lambd
     tr.services = sorted({(n.tag, n.address) for n in tr.nodes if n.tag and not is_exchange(n.tag)})
     if tr.exchanges:
         ex_names = sorted({e[0] for e in tr.exchanges})
-        tr.note = ("Деньги на ключевые адреса пришли с биржи: " + ", ".join(ex_names) + ". Кто владелец по паспорту, "
-                   "знает только биржа — публично это не раскрывается.")
+        tr.note = ("Money for the key addresses came from an exchange: " + ", ".join(ex_names) + ". The owner's real identity "
+                   "is known only to the exchange — it is not public.")
     elif tr.common_roots:
-        tr.note = "Ключевые адреса финансировались из одного источника — это одна группа/владелец."
+        tr.note = "The key addresses were funded from one source — one group or owner."
     else:
-        tr.note = "Явной связи с биржей или известным сервисом в первых шагах не найдено."
+        tr.note = "No clear link to an exchange or known service in the first steps."
     return tr
 
 
@@ -250,7 +250,7 @@ def holdings(ex: crypto.Explorer, chain_id: int, address: str, transfers: list, 
     out: list[Holding] = []
     items = list(seen.items())
     for i, (c, t) in enumerate(items, 1):
-        progress(i, len(items), f"Проверяю баланс {t.token} ({i} из {len(items)})…")
+        progress(i, len(items), f"Checking balance {t.token} ({i} of {len(items)})…")
         try:
             raw = int(ex._get(module="account", action="tokenbalance", contractaddress=c, address=a, tag="latest"))
         except (crypto.ApiError, ValueError, TypeError):
@@ -258,8 +258,8 @@ def holdings(ex: crypto.Explorer, chain_id: int, address: str, transfers: list, 
         if raw <= 0 or _looks_spam(t.token, t.token_name):
             continue
         amt = raw / 10 ** t.decimals if t.decimals else float(raw)
-        kind = ("Стейблкоин" if t.token.upper() in crypto.STABLES | {"CRVUSD", "USD1", "GHO", "FRAX", "RLUSD"} else
-                "Акция (токен)" if crypto._is_stock_token(t.token, t.token_name) else "Крипта")
+        kind = ("Stablecoin" if t.token.upper() in crypto.STABLES | {"CRVUSD", "USD1", "GHO", "FRAX", "RLUSD"} else
+                "Stock (token)" if crypto._is_stock_token(t.token, t.token_name) else "Crypto")
         out.append(Holding(t.token, t.token_name, c, amt, None, None, kind))
     # цены — GeckoTerminal; цене верим, только если в пулах токена достаточно денег (иначе её легко накрутить)
     net = crypto.GECKO_NET.get(chain_id)
@@ -302,7 +302,7 @@ def holdings(ex: crypto.Explorer, chain_id: int, address: str, transfers: list, 
                 h.src = "GeckoTerminal = DexScreener"
             elif h.value is not None:
                 h.value, h.unreliable = None, True
-                h.kind += f" · цены расходятся (GeckoTerminal ${h.price:.6g}, DexScreener ${dp:.6g})"
+                h.kind += f" · prices disagree (GeckoTerminal ${h.price:.6g}, DexScreener ${dp:.6g})"
     try:
         bal = ex.native_balance(a)
     except crypto.ApiError:
@@ -316,19 +316,19 @@ def holdings(ex: crypto.Explorer, chain_id: int, address: str, transfers: list, 
             price = c[-1].close if c else None
         except crypto.ApiError:
             pass
-        out.append(Holding(native, f"{native} (основная монета сети)", "", bal, price,
-                           bal * price if price else None, "Крипта"))
+        out.append(Holding(native, f"{native} (native coin)", "", bal, price,
+                           bal * price if price else None, "Crypto"))
     official = {v.lower() for v in crypto.TOKENS.get(chain_id, {}).values()}
     priced, other = [], []
     for h in out:
-        fake_stable = h.kind == "Стейблкоин" and h.contract and h.contract not in official and h.price is None
+        fake_stable = h.kind == "Stablecoin" and h.contract and h.contract not in official and h.price is None
         if h.value is not None and h.value >= 0.01 and not fake_stable:
             priced.append(h)
         else:
             if fake_stable:
-                h.kind = "Поддельный стейблкоин?"
+                h.kind = "Fake stablecoin?"
             elif h.unreliable:
-                h.kind += " · цена ненадёжна (мало ликвидности)"
+                h.kind += " · unreliable price (low liquidity)"
             other.append(h)
     priced.sort(key=lambda h: -(h.value or 0))
     total = sum(h.value for h in priced)

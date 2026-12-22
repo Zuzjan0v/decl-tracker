@@ -53,7 +53,7 @@ QLabel#hint {{ color: {MUTED}; }}
 QLabel#faint {{ color: {FAINT}; font-size: 9pt; }}
 QLabel#empty {{ color: {MUTED}; font-size: 10.5pt; }}
 QLabel#mono {{ font-family: {MONO}; font-size: 11.5pt; }}
-QLabel#bigAddr {{ font-family: {MONO}; font-size: 13pt; font-weight: 600; }}
+QLabel#bigAddr {{ font-family: {MONO}; font-size: 11.5pt; font-weight: 600; }}
 QLabel#statValue {{ font-size: 16pt; font-weight: 700; }}
 QLabel#statLabel {{ color: {FAINT}; font-size: 8.5pt; font-weight: 600; letter-spacing: 0.3px; }}
 QLabel#badgeGood {{ background: {GOOD_BG}; color: {GOOD}; border-radius: 10px; padding: 3px 10px; font-weight: 600; }}

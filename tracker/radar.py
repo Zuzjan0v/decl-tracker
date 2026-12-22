@@ -51,7 +51,7 @@ def big_trades(chain_id: int, minutes: int = 15, min_usd: float = 10_000, pools:
     now = datetime.now(timezone.utc)
     if not net:
         return RadarData(chain_id, minutes, min_usd, [], 0, now)
-    progress(0, 0, "Радар: самые оборотистые пулы…")
+    progress(0, 0, "Radar: busiest pools…")
     d = crypto._gecko(f"/networks/{net}/pools?page=1&sort=h24_volume_usd_desc&include=base_token,quote_token")
     toks = {x["id"]: x["attributes"] for x in d.get("included", [])}
     since = now - timedelta(minutes=minutes)
@@ -69,7 +69,7 @@ def big_trades(chain_id: int, minutes: int = 15, min_usd: float = 10_000, pools:
         subj = quote if bs in QUIET else base          # монета, о которой сделка (не доллар)
         sa = (subj.get("address") or "").lower()
         checked += 1
-        progress(checked, pools, f"Радар: сделки пула {pool['attributes'].get('name', '')} ({checked} из {pools})…")
+        progress(checked, pools, f"Radar: trades in pool {pool['attributes'].get('name', '')} ({checked} of {pools})…")
         try:
             tr = crypto._gecko(f"/networks/{net}/pools/{pool['attributes']['address']}/trades"
                                f"?trade_volume_in_usd_greater_than={int(min_usd)}")

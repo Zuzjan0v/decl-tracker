@@ -4,10 +4,43 @@ A Windows desktop app for on-chain analytics. Drop in a screenshot of a trade an
 the exact time and amount, what else that wallet bought, and who is behind it. It also shows live market activity,
 whale buyers and sellers, wallet holdings, smart-wallet scores, new tokens and linked wallets.
 
-The interface is in Russian. Data and settings are stored locally in `%APPDATA%\DeclTracker\data.db`.
+![Radar](docs/radar.png)
 
-**Download:** [latest release](https://github.com/Zuzjan0v/decl-tracker/releases/latest) — unzip and run
-`DeclTracker.exe` (no Python needed). Add a free Etherscan API key in Settings.
+Data and settings are stored locally in `%APPDATA%\DeclTracker\data.db`. Nothing is sent anywhere except requests
+to the public data sources listed below.
+
+## Getting started
+1. **Download** `DeclTracker-windows.zip` from the [latest release](https://github.com/Zuzjan0v/decl-tracker/releases/latest).
+2. **Unzip** it anywhere (for example `C:\DeclTracker`) and run `DeclTracker.exe`. No Python or installer needed.
+   Windows SmartScreen may warn about an unknown publisher: click **More info → Run anyway**.
+3. **Get a free Etherscan API key**: sign up at [etherscan.io](https://etherscan.io/register), open
+   **API Keys → Add**, and copy the key.
+4. In the app open **Settings** (bottom left), paste the key and click **Check key**. The status at the bottom of the
+   sidebar turns green: *Etherscan connected*.
+5. Optional: install [Ollama](https://ollama.com) and pull a model (for example `ollama pull qwen2.5vl:7b`) to enable
+   **Nova AI** — free-form questions and reading hard screenshots, fully offline.
+
+Run from source instead: Python 3.12, `pip install PySide6 rapidocr onnxruntime pymupdf openpyxl`, then `py main.py`.
+
+## Demo: investigating a transaction
+1. Paste a transaction hash into the search bar (Ctrl+K) and press **Analyze**. Example from Ethereum:
+   `0x1847cc8af3ed0669ac910d2d9467bc8206f819bc6ac7577a91358cab1d2d0e93`
+2. The app reads the transaction from the blockchain and shows the buyer: a market-maker contract that bought
+   **102.359 WETH for ≈ $149,564.50** at 15:12:47 UTC on 10.12.2026 — an exact match.
+
+   ![Investigation](docs/investigation.png)
+
+3. Because the buyer is a contract, the app traces who is behind it: the contract creator, the operators that call it,
+   the funding chain back to an exchange (here OKX hot wallets and Disperse.app), and current holdings. All of it is drawn
+   on the **money map** — click any wallet to expand it further.
+
+   ![Money map](docs/money_map.png)
+
+4. Below the summary: a 15-minute price chart around the trade, holdings with USD values (prices cross-checked on two
+   venues), recent transactions, and buttons to watch the wallet, score it as a "smart wallet" or find linked wallets.
+
+You can also start from a screenshot of a trade (drag it onto the window), a wallet address, or a question such as
+`who sold bitcoin in the last 15 minutes` or `PEPE 09.12.2026 21:15`. Times are shown in your local time.
 
 ## How it works
 The app is built around two screens and one search bar:
@@ -45,7 +78,7 @@ Details:
   (OGE 278-T tables from screenshots/PDF), **Settings**.
 
 ## Watch and signals (public data only, no insider info)
-- **Watch and signals.** Watched wallets are checked every 30 s. Each buy/sell triggers a Windows notification: what,
+- **Alerts.** Watched wallets are checked every 30 s. Each buy/sell triggers a Windows notification: what,
   how much, ≈ USD, paid with what, and a "new" flag if the token is under 3 days old. Delay is 30–60 s.
   Watching continues in the background when the window is closed (tray icon; right-click → Exit; can be disabled in Settings).
 - **Smart wallets.** Scored on facts: the entry price is what the wallet actually paid (ETH/WETH at the Binance rate,

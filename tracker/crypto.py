@@ -39,11 +39,11 @@ CHAINS = [
 BLOCKSCOUT = {1: "https://eth.blockscout.com/api", 10: "https://explorer.optimism.io/api"}
 RPC = {1: ["https://ethereum-rpc.publicnode.com"], 10: ["https://mainnet.optimism.io"],
        8453: ["https://base-rpc.publicnode.com", "https://mainnet.base.org"]}   # основной и запасной узел
-SOURCE_NAMES = {"etherscan": "Etherscan", "blockscout": "Blockscout", "rpc": "узел сети (publicnode)"}
+SOURCE_NAMES = {"etherscan": "Etherscan", "blockscout": "Blockscout", "rpc": "network node (publicnode)"}
 UA = {"User-Agent": "DeclTracker/1.0"}
 
 
-def http_json(url: str, data: object = None, tries: int = 4, timeout: int = 40, what: str = "источником"):
+def http_json(url: str, data: object = None, tries: int = 4, timeout: int = 40, what: str = "the data source"):
     """GET (или POST с JSON) с повторами при сбоях сети, 429 и 5xx."""
     body = json.dumps(data).encode() if data is not None else None
     headers = {**UA, **({"Content-Type": "application/json"} if body else {})}
@@ -54,12 +54,12 @@ def http_json(url: str, data: object = None, tries: int = 4, timeout: int = 40, 
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
-                raise ApiError(f"Ошибка связи с {what}: HTTP {e.code}") from e
+                raise ApiError(f"Connection error with {what}: HTTP {e.code}") from e
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
             if attempt == tries - 1:
-                raise ApiError(f"Нет связи с {what}: {e}") from e
+                raise ApiError(f"Can't reach {what}: {e}") from e
         time.sleep(1.5 * (attempt + 1))
-    raise ApiError(f"Нет связи с {what}")
+    raise ApiError(f"Can't reach {what}")
 
 # Популярные токены: адреса контрактов проверены по блокчейну (Ethereum, Arbitrum, Polygon)
 TOKENS: dict[int, dict[str, str]] = {
@@ -219,8 +219,8 @@ class Transfer:
 class Explorer:
     def __init__(self, api_key: str, chain_id: int, min_interval: float = 0.36):
         if not api_key:
-            raise ApiError("Не задан API-ключ Etherscan. Получите бесплатный ключ на etherscan.io "
-                           "(раздел API Keys) и вставьте его в поле «API-ключ».")
+            raise ApiError("No Etherscan API key. Get a free key at etherscan.io "
+                           "(API Keys section) and paste it in Settings.")
         self.key = api_key.strip()
         self.chain = chain_id
         self.min_interval = min_interval
@@ -242,7 +242,7 @@ class Explorer:
         try:
             return self._etherscan(**params)
         except ApiError as e:
-            if self.chain not in BLOCKSCOUT or "не найдена" in str(e):
+            if self.chain not in BLOCKSCOUT or "Transaction not found" in str(e):
                 raise
             try:                                   # Etherscan сбоит — те же данные из Blockscout
                 res = self._blockscout(params)
@@ -260,14 +260,14 @@ class Explorer:
 
     def rpc(self, method: str, args: list):
         if self.chain not in RPC:
-            raise ApiError("Для этой сети нет открытого узла")
+            raise ApiError("No public node for this network")
         for attempt in range(4):
             self._wait(0.3)
             d, last = None, None
             for url in RPC[self.chain]:
                 try:
                     d = http_json(url, {"jsonrpc": "2.0", "id": 1, "method": method, "params": args},
-                                  what="узлом сети", tries=2)
+                                  what="the network node", tries=2)
                     break
                 except ApiError as e:
                     last = e
@@ -283,8 +283,8 @@ class Explorer:
             if "limit" in msg.lower() and "range" not in msg.lower() and "results" not in msg.lower() and attempt < 3:
                 time.sleep(2.0 * (attempt + 1))
                 continue
-            raise ApiError(f"Узел сети: {msg}")
-        raise ApiError("Узел сети: превышен лимит запросов")
+            raise ApiError(f"Network node: {msg}")
+        raise ApiError("Network node: rate limit exceeded")
 
     def _proxy_rpc(self, p: dict):
         a = p.get("action", "")
@@ -296,18 +296,18 @@ class Explorer:
             return self.rpc(a, [])
         if a == "eth_call":
             return self.rpc(a, [{"to": p["to"], "data": p["data"]}, p.get("tag", "latest")])
-        raise ApiError(f"Метод {a} не поддерживается")
+        raise ApiError(f"Method {a} is not supported")
 
     def _blockscout(self, p: dict):
         if self.chain not in BLOCKSCOUT:
-            raise ApiError("Blockscout для этой сети не подключён")
+            raise ApiError("Blockscout isn't set up for this network")
         if p.get("module") == "proxy":
             return self._proxy_rpc(p)
         q = {k: v for k, v in p.items() if k not in ("chainid", "apikey")}
         self._wait(0.25)
         data = http_json(BLOCKSCOUT[self.chain] + "?" + urllib.parse.urlencode(q), what="Blockscout")
         if not isinstance(data, dict):
-            raise ApiError("Blockscout: неожиданный ответ")
+            raise ApiError("Blockscout: unexpected response")
         status, msg, res = data.get("status"), str(data.get("message") or ""), data.get("result")
         if status == "1" or (status is None and res is not None):
             if isinstance(res, dict) and "blockNumber" in res:          # getblocknobytime
@@ -344,7 +344,7 @@ class Explorer:
         if key not in self._cache:
             b = self.rpc("eth_getBlockByNumber", [hex(n), False])
             if not b:
-                raise ApiError(f"Блок {n} не найден")
+                raise ApiError(f"Block {n} not found")
             self._cache[key] = int(b["timestamp"], 16)
         return self._cache[key]
 
@@ -422,12 +422,12 @@ class Explorer:
         if mod == "account" and act == "tokentx":
             token = (p.get("contractaddress") or "").lower()
             if not token:
-                raise ApiError(f"{name}: историю кошелька открытый узел сети не отдаёт (нужен платный ключ). "
-                               "Поиск по монете и времени в этой сети работает.")
+                raise ApiError(f"{name}: a public node doesn't return wallet history (a paid key is needed). "
+                               "Search by coin and time works on this network.")
             latest = int(self.rpc("eth_blockNumber", []), 16)
             start, end = int(p.get("startblock") or 0), min(int(p.get("endblock") or latest), latest)
             if start <= 0 or end - start > 400_000:
-                raise ApiError(f"{name}: слишком большой отрезок времени для открытого узла — сузьте окно.")
+                raise ApiError(f"{name}: the time range is too large for a public node — narrow the window.")
             ck = ("tx", token, start, end)
             if ck not in self._cache:
                 sym, nm, dec = self._meta(token)
@@ -452,7 +452,7 @@ class Explorer:
                 rows = rows[::-1]
             page, off = int(p.get("page") or 1), int(p.get("offset") or 1000)
             return rows[(page - 1) * off: page * off]
-        raise ApiError(f"{name}: эти данные ({act}) без платного ключа недоступны.")
+        raise ApiError(f"{name}: this data ({act}) isn't available without a paid key.")
 
     def _etherscan(self, **params) -> object:
         params = {"chainid": self.chain, **params, "apikey": self.key}
@@ -468,7 +468,7 @@ class Explorer:
                     data = json.loads(resp.read().decode("utf-8"))
             except (urllib.error.URLError, TimeoutError) as e:
                 if attempt == 3:
-                    raise ApiError(f"Нет связи с Etherscan: {e}") from e
+                    raise ApiError(f"Can't reach Etherscan: {e}") from e
                 time.sleep(1.5)
                 continue
             if "jsonrpc" in data:  # proxy-методы
@@ -489,7 +489,7 @@ class Explorer:
                 time.sleep(1.2)
                 continue
             raise ApiError(f"Etherscan: {text or msg}")
-        raise ApiError("Etherscan: превышен лимит запросов, попробуйте позже")
+        raise ApiError("Etherscan: rate limit exceeded, try again later")
 
     # --- базовые вызовы
     def block_by_time(self, ts: int, closest: str = "before") -> int:
@@ -511,10 +511,10 @@ class Explorer:
                 params["contractaddress"] = contract
             rows = self._get(**params)
             if not isinstance(rows, list):
-                raise ApiError(f"Неожиданный ответ: {rows}")
+                raise ApiError(f"Unexpected response: {rows}")
             out += [Transfer.from_api(r) for r in rows]
             if progress:
-                progress(len(out), max_rows, f"Загружено переводов: {len(out)}")
+                progress(len(out), max_rows, f"Transfers loaded: {len(out)}")
             if len(rows) < offset:
                 return out, False
             page += 1
@@ -528,10 +528,10 @@ class Explorer:
         if not truncated:
             return rows
         if end <= start or _depth > 12:
-            raise ApiError(f"В блоке {start} больше 10 000 переводов — API не отдаёт их полностью.")
+            raise ApiError(f"Block {start} has more than 10,000 transfers — the API cannot return them all.")
         mid = (start + end) // 2
         if progress:
-            progress(0, 0, f"Переводов больше 10 000 — гружу по частям (блоки {start}–{end})…")
+            progress(0, 0, f"More than 10,000 transfers — loading in parts (blocks {start}–{end})…")
         return (self.token_transfers_all(contract, start, mid, progress, _depth + 1)
                 + self.token_transfers_all(contract, mid + 1, end, progress, _depth + 1))
 
@@ -542,12 +542,12 @@ class Explorer:
             if res is None or isinstance(res, dict):
                 return res
             time.sleep(1.0 + attempt)
-        raise ApiError(f"Etherscan не отдал данные транзакции: {str(res)[:120]}")
+        raise ApiError(f"Etherscan didn't return the transaction data: {str(res)[:120]}")
 
     def tx(self, txhash: str) -> dict:
         res = self._proxy_obj("eth_getTransactionByHash", txhash)
         if not res:
-            raise ApiError("Транзакция не найдена в этой сети. Проверьте хеш и выбранную сеть.")
+            raise ApiError("Transaction not found on this network. Check the hash and the network.")
         return res
 
     def receipt(self, txhash: str) -> dict:
@@ -604,7 +604,7 @@ class Explorer:
         now = int(time.time())
         t_from, t_to = max(0, ts - window_min * 60), ts + window_min * 60
         if t_from >= now:
-            raise ApiError("Указанное время ещё не наступило — проверьте дату и часовой пояс.")
+            raise ApiError("That time is in the future — check the date and time zone.")
         start = self.block_by_time(t_from, "after")
         # свежая покупка: конец окна в будущем — берём всё до последнего блока
         end = self.block_by_time(min(t_to, now - 5), "before")
@@ -677,12 +677,12 @@ def klines(symbol: str, start: datetime, end: datetime, interval: str = "1m") ->
         except urllib.error.HTTPError as e:
             body = e.read().decode(errors="ignore")
             if "Invalid symbol" in body:
-                raise ApiError(f"Пары {symbol} нет на Binance. Попробуйте другую (например, {symbol[:-4] or 'ETH'}USDT) "
-                               "или проверьте график вручную кнопкой «Открыть на TradingView».") from e
+                raise ApiError(f"Pair {symbol} is not on Binance. Try another one (for example {symbol[:-4] or 'ETH'}USDT) "
+                               "or check the chart yourself with Open in TradingView.") from e
             last_err = e
         except (urllib.error.URLError, TimeoutError) as e:
             last_err = e
-    raise ApiError(f"Не удалось получить свечи: {last_err}")
+    raise ApiError(f"Couldn't get candles: {last_err}")
 
 
 def implied_price(transfers: list[Transfer], token_contract: str = "") -> tuple[float, str] | None:
@@ -702,30 +702,30 @@ def implied_price(transfers: list[Transfer], token_contract: str = "") -> tuple[
 def check_against_chart(candles: list[Candle], when_utc: datetime, price: float | None) -> dict:
     """Сверяет время и цену сделки со свечой той минуты."""
     if not candles:
-        return {"ok": None, "text": "Нет свечей за это время."}
+        return {"ok": None, "text": "No candles for this time."}
     minute = when_utc.replace(second=0, microsecond=0)
     c = next((k for k in candles if k.time == minute), None)
     near = min(candles, key=lambda k: abs((k.time - minute).total_seconds()))
     c = c or near
-    lines = [f"Свеча {c.time:%Y-%m-%d %H:%M} UTC: мин {c.low:g}, макс {c.high:g}, закрытие {c.close:g}."]
+    lines = [f"Candle {c.time:%Y-%m-%d %H:%M} UTC: low {c.low:g}, high {c.high:g}, close {c.close:g}."]
     if price is None:
-        return {"ok": None, "candle": c, "text": " ".join(lines) + " Цена сделки неизвестна — сверено только время."}
+        return {"ok": None, "candle": c, "text": " ".join(lines) + " Trade price unknown — only the time was checked."}
     inside = c.low * 0.995 <= price <= c.high * 1.005
     dev = (price - c.close) / c.close * 100
     if inside:
-        lines.append(f"Цена сделки {price:g} укладывается в диапазон этой минуты (отклонение от закрытия {dev:+.2f}%). "
-                     "Время и цена сходятся с графиком.")
+        lines.append(f"Trade price {price:g} is within this minute's range (off the close by {dev:+.2f}%). "
+                     "Time and price match the chart.")
     else:
         # где на графике в ±окне была такая цена
         hits = [k for k in candles if k.low <= price <= k.high]
-        lines.append(f"Цена сделки {price:g} НЕ попадает в диапазон этой минуты (отклонение {dev:+.2f}%).")
+        lines.append(f"Trade price {price:g} is NOT within this minute's range (off by {dev:+.2f}%).")
         if hits:
             best = min(hits, key=lambda k: abs((k.time - minute).total_seconds()))
-            lines.append(f"Такая цена была в {best.time:%H:%M} UTC — возможно, время на скриншоте в другом "
-                         "часовом поясе или это другая сделка.")
+            lines.append(f"This price was seen at {best.time:%H:%M} UTC — the screenshot time may be in another "
+                         "time zone, or this is a different trade.")
         else:
-            lines.append("В пределах окна такой цены не было: вероятно, найдена не та сделка, другой токен "
-                         "или цена на DEX отличалась от биржи.")
+            lines.append("No such price within the window: probably the wrong trade, a different token "
+                         "or the DEX price differed from the exchange.")
     return {"ok": inside, "candle": c, "text": " ".join(lines)}
 
 
@@ -754,11 +754,11 @@ def rank(transfers: list[Transfer], amount: float | None, when_utc: datetime, wi
         ad = abs(t.amount - amount) / amount * 100 if amount else 0.0
         td = t.time.timestamp() - ts
         if amount and ad <= 0.05 and abs(td) <= 120:
-            label = "Точное"
+            label = "Exact"
         elif (not amount or ad <= max(0.5, tolerance_pct / 2)) and abs(td) <= 600:
-            label = "Высокое"
+            label = "High"
         else:
-            label = "Возможное"
+            label = "Possible"
         out.append(Match(t, ad, td, label))
     w = max(60, window_min * 60)
     out.sort(key=lambda m: (m.amount_diff_pct / max(tolerance_pct, 0.01)) + abs(m.time_diff_s) / w)
@@ -773,7 +773,7 @@ def usd_to_tokens(symbol: str, when_utc: datetime, usd: float) -> tuple[float, f
     from datetime import timedelta
     c = klines(f"{sym}USDT", when_utc - timedelta(minutes=2), when_utc + timedelta(minutes=2))
     if not c:
-        raise ApiError(f"Нет курса {sym} на это время — укажите сумму в токенах.")
+        raise ApiError(f"No {sym} price for this time — give the amount in tokens.")
     price = min(c, key=lambda k: abs((k.time - when_utc).total_seconds())).close
     return usd / price, price
 
@@ -834,17 +834,17 @@ def _gecko(path: str) -> dict:
             if attempt == 5:
                 raise
             time.sleep(5)
-    raise ApiError("GeckoTerminal не отвечает")
+    raise ApiError("GeckoTerminal is not responding")
 
 
 def gecko_candles(chain_id: int, token: str, start: datetime, end: datetime, minutes: int) -> tuple[list[Candle], str]:
     """Свечи цены токена на DEX (GeckoTerminal, бесплатно, без ключа) — для токенов, которых нет на Binance."""
     net = GECKO_NET.get(chain_id)
     if not net:
-        raise ApiError("Для этой сети нет данных о цене на DEX.")
+        raise ApiError("No DEX price data for this network.")
     pools = _gecko(f"/networks/{net}/tokens/{token}/pools?page=1").get("data") or []
     if not pools:
-        raise ApiError("Не найден пул ликвидности токена на DEX.")
+        raise ApiError("No DEX liquidity pool found for this token.")
     pool = pools[0]["attributes"]["address"]
     name = pools[0]["attributes"].get("name", "DEX")
     tf, agg = ("minute", minutes) if minutes < 60 else ("hour", minutes // 60)
@@ -863,12 +863,12 @@ def _candles_any(sym: str, chain_id: int, contract: str, start: datetime, end: d
     if sym:
         try:
             pair = f"{BINANCE_ALIAS.get(sym, sym)}USDT"
-            return klines(pair, start, end, interval), f"Binance {pair} (как в TradingView)"
+            return klines(pair, start, end, interval), f"Binance {pair} (as on TradingView)"
         except ApiError:
             pass
     if contract:
         return gecko_candles(chain_id, contract, start, end, minutes)
-    raise ApiError("Нет данных о цене этого токена.")
+    raise ApiError("No price data for this token.")
 
 
 def _close_at(candles: list[Candle], t: datetime) -> float | None:
@@ -892,8 +892,8 @@ def price_impact(transfers: list[Transfer], buyer: str, chain_id: int, when: dat
     if asset is None:
         usd = stable_usd or max((t.amount for t in stable), default=0.0)
         return {"kind": "stable", "usd": usd,
-                "text": "В этой транзакции двигались только стейблкоины (USDT/USDC) — их цена всегда около $1, "
-                        "на графике покупка не отражается."}
+                "text": "Only stablecoins (USDT/USDC) moved in this transaction — their price is always about $1, "
+                        "so the buy does not show on a chart."}
     sym = BINANCE_ALIAS.get(asset.token.upper(), asset.token.upper())
     now = datetime.now(timezone.utc)
     c15, source = _candles_any(sym, chain_id, asset.contract, when - timedelta(hours=6),

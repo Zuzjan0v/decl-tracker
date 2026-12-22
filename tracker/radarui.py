@@ -64,9 +64,9 @@ class RadarPage(QWidget):
         head = QHBoxLayout()
         tl = QVBoxLayout()
         tl.setSpacing(3)
-        tl.addWidget(label("РАДАР · ПРЯМО СЕЙЧАС", "eyebrow"))
-        tl.addWidget(label("Что происходит на рынке", "h1"))
-        self.info = label("Загружаю…", "sub", wrap=True)
+        tl.addWidget(label("RADAR · RIGHT NOW", "eyebrow"))
+        tl.addWidget(label("What's happening in the market", "h1"))
+        self.info = label("Loading…", "sub", wrap=True)
         tl.addWidget(self.info)
         head.addLayout(tl, 1)
         root.addLayout(head)
@@ -75,58 +75,58 @@ class RadarPage(QWidget):
         self.chain = QComboBox()
         for cid in crypto.GECKO_NET:
             self.chain.addItem(crypto.chain_by_id(cid).name, cid)
-        self.chain.setToolTip("Сеть")
+        self.chain.setToolTip("Network")
         self.win_min = QComboBox()
-        for m, t in ((15, "за 15 минут"), (60, "за час")):
+        for m, t in ((15, "last 15 minutes"), (60, "last hour")):
             self.win_min.addItem(t, m)
         self.min_usd = QComboBox()
         for v in (10_000, 50_000, 100_000):
-            self.min_usd.addItem(f"сделки от ${v // 1000}k", v)
+            self.min_usd.addItem(f"trades from ${v // 1000}k", v)
         for cb in (self.chain, self.win_min, self.min_usd):
             cb.currentIndexChanged.connect(lambda _=0: self.refresh_trades())
             head.addWidget(cb, 0, Qt.AlignmentFlag.AlignBottom)
-        head.addWidget(button("Обновить", "", self.refresh, icon="refresh"), 0, Qt.AlignmentFlag.AlignBottom)
+        head.addWidget(button("Refresh", "", self.refresh, icon="refresh"), 0, Qt.AlignmentFlag.AlignBottom)
         head.addStretch(1)
         root.addLayout(head)
 
         tiles = QHBoxLayout()
         tiles.setSpacing(10)
-        f1, self.v_buy, self.s_buy = _tile("Крупные покупки")
-        f2, self.v_sell, self.s_sell = _tile("Крупные продажи")
-        f3, self.v_sig, self.s_sig = _tile("Ваши кошельки, 24 ч")
-        f4, self.v_btc, self.s_btc = _tile("Крупнейший перевод BTC")
+        f1, self.v_buy, self.s_buy = _tile("Large buys")
+        f2, self.v_sell, self.s_sell = _tile("Large sells")
+        f3, self.v_sig, self.s_sig = _tile("Your wallets, 24 h")
+        f4, self.v_btc, self.s_btc = _tile("Largest BTC transfer")
         for f in (f1, f2, f3, f4):
             tiles.addWidget(f, 1)
         root.addLayout(tiles)
 
         grid = QGridLayout()
         grid.setSpacing(12)
-        self.tt = make_table(["Время", "", "Монета", "Количество", "$", "Кошелёк", "Пул"])
+        self.tt = make_table(["Time", "", "Coin", "Amount", "$", "Wallet", "Pool"])
         for c, w in enumerate((70, 90, 70, 104, 90, 116)):
             self.tt.setColumnWidth(c, w)
         self.tt.cellDoubleClicked.connect(self._open_trade)
         self.tt.setMinimumHeight(360)
-        grid.addWidget(_panel("Крупные сделки на DEX", "двойной щелчок — разобрать сделку по блокчейну",
-                              with_empty(self.tt, "Загружаю сделки крупнейших пулов…")), 0, 0, 2, 1)
-        self.st = make_table(["Когда", "", "Кошелёк", "Монета", "$"])
+        grid.addWidget(_panel("Large DEX trades", "double-click to analyze the trade on-chain",
+                              with_empty(self.tt, "Loading trades from the busiest pools…")), 0, 0, 2, 1)
+        self.st = make_table(["When", "", "Wallet", "Coin", "$"])
         for c, w in enumerate((56, 90, 118, 64)):
             self.st.setColumnWidth(c, w)
         self.st.cellDoubleClicked.connect(self._open_signal)
-        grid.addWidget(_panel("Ваши кошельки", "сделки тех, за кем следите", with_empty(
-            self.st, "Пока тихо. Откройте любой кошелёк и нажмите «Следить» — его сделки будут появляться здесь.")),
+        grid.addWidget(_panel("Your wallets", "trades by wallets you watch", with_empty(
+            self.st, "All quiet. Open any wallet and click Watch — its trades will show up here.")),
             0, 1)
-        self.nt = make_table(["Токен", "Возраст", "Ликвидность $", "За час"])
+        self.nt = make_table(["Token", "Age", "Liquidity $", "1 h"])
         for c, w in enumerate((130, 70, 110)):
             self.nt.setColumnWidth(c, w)
         self.nt.cellDoubleClicked.connect(lambda *_: self.win.go_edge(2))
-        grid.addWidget(_panel("Новые токены", "пулы с ликвидностью от $20k", with_empty(
-            self.nt, "Загружаю новые пулы…")), 1, 1)
+        grid.addWidget(_panel("New tokens", "pools with $20k+ liquidity", with_empty(
+            self.nt, "Loading new pools…")), 1, 1)
         grid.setColumnStretch(0, 3)
         grid.setColumnStretch(1, 2)
         root.addLayout(grid, 1)
-        root.addWidget(label("Сделки и новые токены — быстрый обзор по данным GeckoTerminal. Двойной щелчок по сделке "
-                             "открывает расследование: программа заново читает транзакцию из блокчейна и показывает "
-                             "точную сумму, настоящего покупателя и карту денег.", "faint", wrap=True))
+        root.addWidget(label("Trades and new tokens are a quick overview from GeckoTerminal data. Double-clicking a trade "
+                             "opens an investigation: the app re-reads the transaction from the blockchain and shows "
+                             "the exact amount, the real buyer and the money map.", "faint", wrap=True))
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -169,28 +169,28 @@ class RadarPage(QWidget):
 
     def refresh_trades(self):
         cid, mins, usd = self.chain.currentData(), self.win_min.currentData(), self.min_usd.currentData()
-        self.info.setText(f"● Читаю сделки крупнейших пулов сети {crypto.chain_by_id(cid).name}…")
+        self.info.setText(f"● Reading trades from the busiest pools on {crypto.chain_by_id(cid).name}…")
         self._job("trades", lambda progress: radar.big_trades(cid, mins, usd, 10, progress), self._trades_done,
-                  "Радар", lambda m: self.info.setText(f"<span style='color:{theme.BAD}'>Сделки не загрузились:</span> {m}"))
+                  "Radar", lambda m: self.info.setText(f"<span style='color:{theme.BAD}'>Trades didn't load:</span> {m}"))
 
     def _trades_done(self, r: radar.RadarData):
         self.trades = r.trades
         name = crypto.chain_by_id(r.chain_id).name
-        span = "15 минут" if r.minutes == 15 else "час"
-        self.info.setText(f"Сеть {name}, сделки от ${int(r.min_usd):,}".replace(",", " ") + f" за последние {span} в {r.pools_checked} "
-                          f"самых оборотистых пулах · обновлено {r.when.astimezone():%H:%M:%S} · источник GeckoTerminal")
+        span = "15 minutes" if r.minutes == 15 else "hour"
+        self.info.setText(f"Network {name}, trades from ${int(r.min_usd):,}".replace(",", " ") + f" over the last {span} in {r.pools_checked} "
+                          f"busiest pools · updated {r.when.astimezone():%H:%M:%S} · source GeckoTerminal")
         nb = sum(1 for t in r.trades if t.side == "buy")
         self.v_buy.setText(f"${finder.fmt(r.buys)}")
         self.v_buy.setStyleSheet(f"color:{theme.GOOD}")
-        self.s_buy.setText(f"{nb} сделок · " + ", ".join(self._top(r, "buy")))
+        self.s_buy.setText(f"{nb} trades · " + ", ".join(self._top(r, "buy")))
         self.v_sell.setText(f"${finder.fmt(r.sells)}")
         self.v_sell.setStyleSheet(f"color:{theme.BAD}")
-        self.s_sell.setText(f"{len(r.trades) - nb} сделок · " + ", ".join(self._top(r, "sell")))
+        self.s_sell.setText(f"{len(r.trades) - nb} trades · " + ", ".join(self._top(r, "sell")))
         t = self.tt
         t.setRowCount(0)
         t.setRowCount(len(r.trades))
         for i, b in enumerate(r.trades):
-            side = item("▲ купил" if b.side == "buy" else "▼ продал")
+            side = item("▲ bought" if b.side == "buy" else "▼ sold")
             side.setForeground(QColor(theme.GOOD if b.side == "buy" else theme.BAD))
             for c, it in enumerate([item(b.time.astimezone().strftime("%H:%M:%S")), side, item(b.token),
                                     item(finder.fmt(b.amount), True), item(finder.fmt(b.usd), True),
@@ -203,11 +203,11 @@ class RadarPage(QWidget):
         for t in r.trades:
             if t.side == side:
                 by[t.token] = by.get(t.token, 0) + t.usd
-        return [k for k, _ in sorted(by.items(), key=lambda x: -x[1])[:3]] or ["нет"]
+        return [k for k, _ in sorted(by.items(), key=lambda x: -x[1])[:3]] or ["none"]
 
     def refresh_tokens(self):
         cid = self.chain.currentData()
-        self._job("tokens", lambda progress: edge.new_tokens(cid, 20_000, 2)[:10], self._tokens_done, "Новые токены",
+        self._job("tokens", lambda progress: edge.new_tokens(cid, 20_000, 2)[:10], self._tokens_done, "New tokens",
                   lambda m: self.nt.setRowCount(0))
 
     def _tokens_done(self, toks):
@@ -219,25 +219,25 @@ class RadarPage(QWidget):
             ch = item(f"{x.change1h:+.1f} %" if x.change1h is not None else "—", True)
             if x.change1h is not None:
                 ch.setForeground(QColor(theme.GOOD if x.change1h >= 0 else theme.BAD))
-            for c, it in enumerate([item(x.symbol), item(f"{age:.1f} ч" if age < 48 else f"{age / 24:.0f} дн"),
+            for c, it in enumerate([item(x.symbol), item(f"{age:.1f} h" if age < 48 else f"{age / 24:.0f} d"),
                                     item(finder.fmt(x.reserve), True), ch]):
                 self.nt.setItem(i, c, it)
 
     def refresh_btc(self):
         now = datetime.now(timezone.utc)
-        self.s_btc.setText("читаю последние блоки…")
+        self.s_btc.setText("reading recent blocks…")
         self._job("btc", lambda progress: btc.btc_whales(now - timedelta(minutes=20), 20, progress, top=5,
                                                          per_block=10, max_blocks=3),
-                  self._btc_done, "Bitcoin", lambda m: self.s_btc.setText("mempool.space не ответил"))
+                  self._btc_done, "Bitcoin", lambda m: self.s_btc.setText("mempool.space didn't respond"))
 
     def _btc_done(self, r):
         if not r.moves:
             self.v_btc.setText("—")
-            self.s_btc.setText("за 40 минут новых блоков не было" if not r.blocks else "крупных переводов нет")
+            self.s_btc.setText("no new blocks in 40 minutes" if not r.blocks else "no large transfers")
             return
         m = r.moves[0]
         self.v_btc.setText(f"{finder.fmt(m.moved)} BTC")
-        self.s_btc.setText((f"≈ ${finder.fmt(m.usd)} · " if m.usd else "") + f"{m.kind.lower()} · блок {m.height}, "
+        self.s_btc.setText((f"≈ ${finder.fmt(m.usd)} · " if m.usd else "") + f"{m.kind.lower()} · block {m.height}, "
                            f"{ago(m.time)}")
 
     def load_signals(self):
@@ -245,7 +245,7 @@ class RadarPage(QWidget):
         rows = [r for r in self.db.signals(40) if (r["time"] or "") >= since[:19]]
         self.sigs = rows[:12]
         self.v_sig.setText(str(len(rows)))
-        self.s_sig.setText(f"под наблюдением: {len(self.db.watched())}")
+        self.s_sig.setText(f"watched: {len(self.db.watched())}")
         self.st.setRowCount(len(self.sigs))
         for i, r in enumerate(self.sigs):
             try:
@@ -254,7 +254,7 @@ class RadarPage(QWidget):
                 when = t.astimezone().strftime("%H:%M")
             except (TypeError, ValueError):
                 when = ""
-            side = item("▲ купил" if r["side"] == "buy" else "▼ продал")
+            side = item("▲ bought" if r["side"] == "buy" else "▼ sold")
             side.setForeground(QColor(theme.GOOD if r["side"] == "buy" else theme.BAD))
             for c, it in enumerate([item(when), side, item(short(r["address"]), mono=True), item(r["token"]),
                                     item(finder.fmt(r["usd"]) if r["usd"] else "", True)]):

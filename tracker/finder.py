@@ -32,21 +32,21 @@ class Clues:
             return []
         out = []
         if not (self.amount or self.usd):
-            out.append("сумма")
+            out.append("amount")
         if not self.when_local:
-            out.append("дата и время")
+            out.append("date and time")
         if not (self.symbol or self.contract):
-            out.append("токен")
+            out.append("token")
         return out
 
     def describe(self) -> str:
         parts = []
         if self.hash:
-            parts.append(f"хеш {self.hash[:10]}…")
+            parts.append(f"hash {self.hash[:10]}…")
         if self.amount:
-            parts.append(f"{fmt(self.amount)} {self.symbol or 'токенов'}")
+            parts.append(f"{fmt(self.amount)} {self.symbol or 'tokens'}")
         elif self.usd:
-            parts.append(f"${fmt(self.usd)}" + (f" в {self.symbol}" if self.symbol else ""))
+            parts.append(f"${fmt(self.usd)}" + (f" in {self.symbol}" if self.symbol else ""))
         elif self.symbol:
             parts.append(self.symbol)
         if self.when_local:
@@ -130,7 +130,7 @@ def clues_from_text(text: str) -> Clues:
 
 
 def clues_from_image(path: str, progress, force_nova: bool = False) -> Clues:
-    progress(0, 0, "Читаю скриншот…")
+    progress(0, 0, "Reading the screenshot…")
     pages = ocr.read_file(path)
     text = pages[0].text() if pages else ""
     c = clues_from_text(text)
@@ -140,7 +140,7 @@ def clues_from_image(path: str, progress, force_nova: bool = False) -> Clues:
         models = links.nova_models()
         model = links.pick_model(models, vision=True) if models else ""
         if model:
-            progress(0, 0, "Уточняю данные через Nova AI…")
+            progress(0, 0, "Double-checking with Nova AI…")
             try:
                 n = links.nova_read_image(model, Path(path).read_bytes())
             except links.NovaError:
@@ -222,7 +222,7 @@ def find(key: str, clues: Clues, progress, window_min: int = 15, tol_pct: float 
         return find_by_hash(key, clues.hash, clues.chain_hint, progress)
     miss = clues.missing()
     if miss:
-        raise ValueError("Не хватает данных: " + ", ".join(miss))
+        raise ValueError("Missing data: " + ", ".join(miss))
     errors, best = [], None
     now = datetime.now(timezone.utc)
     for ch in chains_order(clues.chain_hint):
@@ -235,29 +235,29 @@ def find(key: str, clues: Clues, progress, window_min: int = 15, tol_pct: float 
             if when > now:
                 continue
             tzl = f"UTC{tz:+d}" if tz else "UTC"
-            progress(0, 0, f"Ищу в сети {ch.name}, время по {tzl}…")
+            progress(0, 0, f"Searching {ch.name}, time in {tzl}…")
             amt, tol, note = clues.amount, tol_pct, ""
             try:
                 if not amt and clues.usd:
                     amt, price = crypto.usd_to_tokens(clues.symbol, when, clues.usd)
                     if price != 1.0:
                         tol = max(tol_pct, 2.0)
-                        note = f"${fmt(clues.usd)} ≈ {fmt(amt)} {clues.symbol} по курсу ${fmt(price)}. "
+                        note = f"${fmt(clues.usd)} ≈ {fmt(amt)} {clues.symbol} at ${fmt(price)}. "
                 found, truncated, total = ex.find_buyers(contract, when, window_min, amt, tol)
             except crypto.ApiError as e:
                 errors.append(f"{ch.name}: {e}")
                 break
             ranked = collapse_same_tx(ex, crypto.rank(found, amt, when, window_min, tol))
-            res = Found(ranked, ch, tz, total, truncated, amt, note + f"Сеть {ch.name}, время на скриншоте — {tzl}.")
-            if ranked and ranked[0].label in ("Точное", "Высокое"):
+            res = Found(ranked, ch, tz, total, truncated, amt, note + f"Network {ch.name}, screenshot time — {tzl}.")
+            if ranked and ranked[0].label in ("Exact", "High"):
                 return res
             if ranked and best is None:
                 best = res
     if best:
         return best
-    msg = "Аккаунт не найден ни в одной сети и ни в одном часовом поясе."
+    msg = "No matching account in any network or time zone."
     if errors:
-        msg += " Недоступно: " + "; ".join(errors[:3])
+        msg += " Unavailable: " + "; ".join(errors[:3])
     raise crypto.ApiError(msg)
 
 
@@ -302,7 +302,7 @@ def collapse_same_tx(ex: crypto.Explorer, ranked: list) -> list:
 def find_by_hash(key: str, h: str, hint: int | None, progress) -> Found:
     errors = []
     for ch in chains_order(hint):
-        progress(0, 0, f"Ищу транзакцию в сети {ch.name}…")
+        progress(0, 0, f"Looking for the transaction on {ch.name}…")
         try:
             r = crypto.Explorer(key, ch.id).lookup_tx(h)
         except crypto.ApiError as e:
@@ -310,9 +310,9 @@ def find_by_hash(key: str, h: str, hint: int | None, progress) -> Found:
             continue
         ts = r["transfers"]
         buy = [t for t in ts if t.token.upper() not in crypto.STABLES] or ts
-        matches = [crypto.Match(t, 0.0, 0.0, "Точное") for t in buy]
-        return Found(matches, ch, None, len(ts), False, None, f"Сеть {ch.name}.", True, r["initiator"], ts)
-    raise crypto.ApiError("Транзакция с таким хешем не найдена ни в одной доступной сети.")
+        matches = [crypto.Match(t, 0.0, 0.0, "Exact") for t in buy]
+        return Found(matches, ch, None, len(ts), False, None, f"Network {ch.name}.", True, r["initiator"], ts)
+    raise crypto.ApiError("No transaction with this hash was found in any available network.")
 
 
 def add_impact(key: str, found: Found, progress) -> None:
@@ -321,15 +321,15 @@ def add_impact(key: str, found: Found, progress) -> None:
         return
     m = found.matches[0]
     if not found.transfers:
-        progress(0, 0, "Смотрю состав сделки…")
+        progress(0, 0, "Reading the trade details…")
         r = crypto.Explorer(key, found.chain.id).lookup_tx(m.t.hash)
         found.transfers = r["transfers"]
         found.initiator = r["initiator"]
-    progress(0, 0, "Строю 15-минутный график цены…")
+    progress(0, 0, "Building the 15-minute price chart…")
     try:
         found.impact = crypto.price_impact(found.transfers, m.t.receiver, found.chain.id, m.t.time, m.t)
     except (crypto.ApiError, OSError, KeyError, ValueError) as e:
-        found.impact = {"kind": "error", "text": f"Не удалось получить график цены: {e}"}
+        found.impact = {"kind": "error", "text": f"Couldn't get the price chart: {e}"}
     if not found.impact.get("usd") and m.t.token.upper() in crypto.STABLES:
         found.impact["usd"] = m.t.amount
 
@@ -337,7 +337,9 @@ def add_impact(key: str, found: Found, progress) -> None:
 # ================================================================ крупные покупки по времени и монете
 
 _STOP = {"UTC", "GMT", "MSK", "МСК", "USD", "AM", "PM", "ETHEREUM", "ARBITRUM", "POLYGON", "КТО", "КУПИЛ", "КРУПНУЮ",
-         "КРУПНАЯ", "ПОКУПКА", "ПОКУПКУ", "ВРЕМЯ", "СЕГОДНЯ", "ВЧЕРА", "МИН", "МИНУТ", "НАЙДИ", "КИТ", "КИТЫ", "В", "И"}
+         "КРУПНАЯ", "ПОКУПКА", "ПОКУПКУ", "ВРЕМЯ", "СЕГОДНЯ", "ВЧЕРА", "МИН", "МИНУТ", "НАЙДИ", "КИТ", "КИТЫ", "В", "И",
+         "WHO", "SOLD", "BOUGHT", "BUY", "SELL", "SELLS", "BUYS", "LAST", "PAST", "MIN", "MINS", "MINUTES", "HOUR",
+         "HOURS", "TODAY", "YESTERDAY", "FIND", "WHALE", "WHALES", "BIG", "LARGE", "THE", "OVER", "OF", "AT", "AND", "IN"}
 
 
 @dataclass
@@ -372,15 +374,17 @@ def _name_key(w: str) -> str:
 
 
 def _relative(low: str) -> tuple[int, str] | None:
-    """«за последние 15 минут», «за последний час», «за 2 часа», «сейчас», «только что» → длина окна в минутах."""
-    m = re.search(r"(?:за\s+)?(?:последн\w*\s+)?(\d{1,3})\s*(мин\w*|m\b|ч\b|час\w*|h\b)", low)
-    if m and ("последн" in low or re.search(r"\bза\s+\d", low)):
+    """"last 15 minutes", "past hour", "in the last 2 hours", "right now" (and the Russian forms) → window in minutes."""
+    m = re.search(r"(?:за\s+|in\s+the\s+|over\s+the\s+)?(?:последн\w*\s+|last\s+|past\s+)?(\d{1,3})\s*"
+                  r"(мин\w*|min\w*|m\b|ч\b|час\w*|hours?\b|hrs?\b|h\b)", low)
+    if m and re.search(r"последн|\bза\s+\d|\blast\b|\bpast\b", low):
         n = int(m.group(1)) * (60 if m.group(2).startswith(("ч", "h")) else 1)
-        return max(1, min(360, n)), f"последние {m.group(1)} {m.group(2)}"
-    if re.search(r"последн\w*\s+(час|часа)\b", low):
-        return 60, "последний час"
-    if re.search(r"\b(сейчас|только что|прямо сейчас|right now)\b", low):
-        return 15, "последние 15 минут"
+        n = max(1, min(360, n))
+        return n, (f"last {n // 60} h" if n >= 60 and n % 60 == 0 else f"last {n} min")
+    if re.search(r"последн\w*\s+(час|часа)\b|\b(last|past)\s+hour\b", low):
+        return 60, "last hour"
+    if re.search(r"\b(сейчас|только что|прямо сейчас|right now|just now)\b", low):
+        return 15, "last 15 min"
     return None
 
 
@@ -398,7 +402,7 @@ def whale_query(text: str) -> WhaleQuery:
         q.window_min = max(1, (n + 1) // 2)                       # окно ±n/2 вокруг середины отрезка
         q.when_local = now - timedelta(minutes=n / 2)
         q.tz = int(round(datetime.now().astimezone().utcoffset().total_seconds() / 3600))
-    if "вчера" in low and q.when_local and not q.relative and not crypto.extract_fields(text)["datetimes"]:
+    if ("вчера" in low or "yesterday" in low) and q.when_local and not q.relative and not crypto.extract_fields(text)["datetimes"]:
         q.when_local -= timedelta(days=1)
     m = re.search(r"(?:utc|gmt)\s*([+-]\s*\d{1,2})", low)
     if m:
@@ -409,7 +413,7 @@ def whale_query(text: str) -> WhaleQuery:
         q.tz, q.tz_explicit = 3, True
     elif not q.relative:
         q.tz = int(round(datetime.now().astimezone().utcoffset().total_seconds() / 3600))
-    m = re.search(r"±\s*(\d{1,3})\s*мин|\+-\s*(\d{1,3})\s*мин|окно\s*(\d{1,3})", low)
+    m = re.search(r"±\s*(\d{1,3})\s*(?:мин|min)|\+-\s*(\d{1,3})\s*(?:мин|min)|(?:окно|window)\s*(\d{1,3})", low)
     if m:
         q.window_min = max(1, min(120, int(next(g for g in m.groups() if g))))
     if c.symbol and c.symbol.upper() not in _STOP:
@@ -474,7 +478,7 @@ def _price_series(token: crypto.TokenInfo, start: datetime, end: datetime):
     try:
         net = crypto.GECKO_NET[token.chain_id]
         p = float(crypto._gecko(f"/networks/{net}/tokens/{token.contract}")["data"]["attributes"]["price_usd"])
-        return [crypto.Candle(start, p, p, p, p, 0.0)], "текущая цена (≈)"
+        return [crypto.Candle(start, p, p, p, p, 0.0)], "current price (≈)"
     except (crypto.ApiError, OSError, KeyError, ValueError, TypeError):
         return [], ""
 
@@ -508,24 +512,24 @@ def dex_pools(token: crypto.TokenInfo) -> set[str]:
 
 def find_whales(key: str, q: WhaleQuery, progress, top: int = 20, check: int = 150) -> WhaleResult:
     if not q.when_local:
-        raise ValueError("Не указано время. Пример: TSLA 09.12.2026 16:30")
+        raise ValueError("No time given. Example: TSLA 09.12.2026 16:30")
     if not (q.ticker or q.contract):
-        raise ValueError("Не указана монета или акция. Пример: PEPE 09.12.2026 16:30")
-    progress(0, 0, f"Ищу токен {q.ticker or q.contract}…")
+        raise ValueError("No coin or stock given. Example: PEPE 09.12.2026 16:30")
+    progress(0, 0, f"Looking up token {q.ticker or q.contract}…")
     if q.contract:
-        tokens = [crypto.TokenInfo(q.chain_hint or 1, q.contract.lower(), q.ticker or "токен", q.ticker or "")]
+        tokens = [crypto.TokenInfo(q.chain_hint or 1, q.contract.lower(), q.ticker or "token", q.ticker or "")]
     else:
         tokens = [t for t in crypto.resolve_token(q.ticker, q.chain_hint) if crypto.chain_by_id(t.chain_id).free]
     if not tokens:
-        raise crypto.ApiError(f"Не нашёл «{q.ticker}» в блокчейнах Ethereum, Arbitrum, Polygon. Обычные биржевые акции "
-                              "в блокчейн не попадают — искать можно только их токенизированные версии (TSLAon, NVDAx…).")
+        raise crypto.ApiError(f"Couldn't find “{q.ticker}” on Ethereum, Arbitrum or Polygon. Regular exchange-listed stocks "
+                              "are not on-chain — only their tokenized versions (TSLAon, NVDAx…) can be searched.")
     token = tokens[0]
     when = (q.when_local - timedelta(hours=q.tz)).replace(tzinfo=timezone.utc)
     ex = crypto.Explorer(key, token.chain_id)
-    progress(0, 0, f"Собираю все переводы {token.symbol} за ±{q.window_min} мин…")
+    progress(0, 0, f"Collecting all transfers of {token.symbol} within ±{q.window_min} min…")
     transfers, truncated, total = ex.find_buyers(token.contract, when, q.window_min, None, 0, progress)
     if not transfers:
-        raise crypto.ApiError(f"За ±{q.window_min} мин вокруг {when:%d.%m.%Y %H:%M} UTC переводов {token.symbol} не было.")
+        raise crypto.ApiError(f"Within ±{q.window_min} min of {when:%d.%m.%Y %H:%M} UTC there were no transfers of {token.symbol}.")
     stable = token.symbol.upper() in crypto.STABLES
     c1, price_src = ([], "") if stable else _price_series(token, when - timedelta(minutes=q.window_min + 5),
                                                    min(datetime.now(timezone.utc), when + timedelta(minutes=q.window_min + 5)))
@@ -539,7 +543,7 @@ def find_whales(key: str, q: WhaleQuery, progress, top: int = 20, check: int = 1
         by_tx.setdefault(t.hash, []).append(t)
     ranked = sorted(by_tx.items(), key=lambda kv: -max(x.amount for x in kv[1]))[:check]
     ZERO = "0x" + "0" * 40
-    progress(0, 0, "Определяю пулы ликвидности токена…")
+    progress(0, 0, "Finding the token's liquidity pools…")
     pools = dex_pools(token)
     stables = {addr.lower(): (lbl, 18 if (lbl == "DAI" or token.chain_id == 56) else 6)
                for lbl, addr in crypto.TOKENS.get(token.chain_id, {}).items() if lbl in ("USDT", "USDC", "DAI")}
@@ -565,7 +569,7 @@ def find_whales(key: str, q: WhaleQuery, progress, top: int = 20, check: int = 1
                 if a_ not in pools and a_ != ZERO and v > 0.01 * big:
                     sold[a_] = sold.get(a_, 0.0) + v
     for i, (h, ts) in enumerate(ranked, 1):
-        progress(i, len(ranked), f"Разбираю крупнейшие сделки: {i} из {len(ranked)}…")
+        progress(i, len(ranked), f"Analyzing the largest trades: {i} of {len(ranked)}…")
         # итог по каждому адресу внутри транзакции: сколько токена у него осталось
         net: dict[str, float] = {}
         from_market = False      # покупка: токен пришёл из пула или выпущен; продажа: ушёл в пул или сожжён
@@ -619,21 +623,21 @@ def find_whales(key: str, q: WhaleQuery, progress, top: int = 20, check: int = 1
                 u, paid = exact, " + ".join(f"{fmt(v)} {k}" for k, v in spent.items())
         if sell:
             if not from_market:
-                kind = "Перевод (на биржу или другой кошелёк)"
+                kind = "Transfer (to an exchange or another wallet)"
             elif minted:
-                kind = "Продажа эмитенту (погашение)"
+                kind = "Sell to issuer (redemption)"
             elif buyer == signer:
-                kind = "Продажа на DEX"
+                kind = "Sell on DEX"
             else:
-                kind = "Продажа на DEX (смарт-кошелёк)" if ex.is_contract(buyer) else "Продажа на DEX (через агрегатор)"
+                kind = "Sell on DEX (smart wallet)" if ex.is_contract(buyer) else "Sell on DEX (via aggregator)"
         elif not from_market:
-            kind = "Перевод (вывод с биржи?)"
+            kind = "Transfer (exchange withdrawal?)"
         elif minted:
-            kind = "Покупка у эмитента (выпуск)"
+            kind = "Buy from issuer (mint)"
         elif buyer == signer:
-            kind = "Покупка на DEX"
+            kind = "Buy on DEX"
         else:
-            kind = "Покупка на DEX (смарт-кошелёк)" if ex.is_contract(buyer) else "Покупка на DEX (через агрегатор)"
+            kind = "Buy on DEX (smart wallet)" if ex.is_contract(buyer) else "Buy on DEX (via aggregator)"
         w = agg.get(buyer)
         if w is None:
             agg[buyer] = Whale(buyer, amount, u, 1, when_tx, h, kind, amount, u, 0.0, signer, paid)
@@ -643,15 +647,15 @@ def find_whales(key: str, q: WhaleQuery, progress, top: int = 20, check: int = 1
         w.total_usd = (w.total_usd or 0) + (u or 0) if (w.total_usd is not None or u is not None) else None
         if amount > w.amount:
             w.amount, w.usd, w.first, w.tx, w.kind, w.signer, w.paid = amount, u, when_tx, h, kind, signer, paid
-    real = ("Продажа",) if sell else ("Покупка",)
+    real = ("Sell",) if sell else ("Buy",)
     for w in agg.values():
         w.sold = sold.get(w.wallet, 0.0)
         if w.sold >= 0.5 * w.total and w.kind.startswith(real):
-            w.kind = ("Бот / маркет-мейкер (купил ≥ половины проданного)" if sell else
-                      "Бот / маркет-мейкер (продал ≥ половины купленного)")
+            w.kind = ("Bot / market maker (bought ≥ half of what it sold)" if sell else
+                      "Bot / market maker (sold ≥ half of what it bought)")
     whales = sorted(agg.values(), key=lambda w: (not w.kind.startswith(real),
                                                  -(w.usd if w.usd is not None else w.amount)))[:top]
-    progress(0, 0, "Строю 15-минутный график…")
+    progress(0, 0, "Building the 15-minute chart…")
     try:
         sym = token.binance or ("" if token.is_stock else token.symbol.upper())
         c15, src = crypto._candles_any(sym, token.chain_id, token.contract, when - timedelta(hours=6),

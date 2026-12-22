@@ -361,7 +361,7 @@ class Score:
 
     @property
     def smart(self) -> bool:
-        return self.verdict == "Умный"
+        return self.verdict == "Smart"
 
 
 def score_wallet(ex: crypto.Explorer, chain_id: int, address: str, progress=lambda *a: None,
@@ -370,7 +370,7 @@ def score_wallet(ex: crypto.Explorer, chain_id: int, address: str, progress=lamb
     a = address.lower()
     sc = Score(a, chain_id)
     if transfers is None:
-        progress(0, 0, f"Гружу сделки {a[:10]}…")
+        progress(0, 0, f"Loading trades of {a[:10]}…")
         transfers, _ = ex.token_transfers(address=a, sort="desc", max_rows=3000)
     now = datetime.now(timezone.utc)
     trades = [t for t in trades_of(ex, chain_id, a, transfers) if t.side == "buy"]
@@ -389,20 +389,20 @@ def score_wallet(ex: crypto.Explorer, chain_id: int, address: str, progress=lamb
             break
     picked = fresh + picked
     for i, t in enumerate(picked, 1):
-        progress(i, len(picked), f"Проверяю цену {t.token} после покупки ({i}/{len(picked)})…")
+        progress(i, len(picked), f"Checking the price of {t.token} after the buy ({i}/{len(picked)})…")
         br = BuyResult(t)
         entry = entry_price(t)
         _pool, reserve, _ = top_pool(chain_id, t.contract)
         liquid = reserve >= LIQUID_USD
         cs = hourly(chain_id, t.contract, t.time - timedelta(hours=2)) if liquid or not entry else []
         if not entry and (not cs or cs[0].time > t.time):
-            br.note = "история цены недоступна (давно или нет пула на DEX)"
+            br.note = "no price history (too long ago or no DEX pool)"
             sc.buys.append(br)
             continue
         at = [c for c in cs if c.time <= t.time]
         br.price_buy = entry or (at[-1].close if at else None)
         if entry:
-            br.note = "цена входа — из суммы, которую он заплатил"
+            br.note = "entry price — from the amount actually paid"
         end = t.time + HORIZON
         after = [c for c in cs if t.time < c.time <= end]
         br.price_now = cs[-1].close if cs and liquid else None
@@ -410,47 +410,47 @@ def score_wallet(ex: crypto.Explorer, chain_id: int, address: str, progress=lamb
         near_end = [c for c in cs if abs((c.time - end).total_seconds()) <= 3 * 3600]
         if end <= now and not near_buy:
             br.price_buy = None
-            br.note = "в момент покупки сделок на DEX не было — цену не знаю, не оцениваю"
+            br.note = "no DEX trades at the time of the buy — price unknown, not scored"
         elif end <= now:
             # цена через сутки — по настоящим сделкам; свечи — только для ликвидных токенов
             p24, k = swap_price(ex, chain_id, t.contract, t.decimals, end)
             if p24:
                 br.price_24h = p24
-                br.note = (br.note + "; " if br.note else "") + f"цена через сутки — медиана {k} реальных сделок"
+                br.note = (br.note + "; " if br.note else "") + f"price 24 h later — median of {k} real trades"
             elif liquid and near_end:
                 br.price_24h = statistics.median(c.close for c in near_end)
             else:
-                br.note = "через сутки нет сделок с понятной ценой — не оцениваю"
+                br.note = "no trades 24 h later with a clear price — not scored"
             if liquid and after:
                 br.peak_24h = max([c.close for c in after] + [br.price_buy, br.price_24h or 0])
         elif end > now:
-            br.note = "прошло меньше суток"
+            br.note = "less than 24 h ago"
         sc.buys.append(br)
     rets = [b.ret24 for b in sc.buys if b.ret24 is not None]
     # через сутки сделок нет — токен, скорее всего, «умер». Не выкидываем (иначе любой кошелёк выглядит умнее),
     # а честно считаем неудачей.
-    dead = sum(1 for b in sc.buys if b.note.startswith("через сутки нет сделок"))
+    dead = sum(1 for b in sc.buys if b.note.startswith("no trades 24 h later"))
     sc.judged = len(rets) + dead
     sc.hits = sum(1 for r in rets if r >= HIT)
     sc.median = statistics.median(rets) if rets else None          # только по сделкам с известной ценой
     pays = [b.trade.paid for b in sc.buys if b.trade.paid]
     same = max((pays.count(x) for x in set(pays)), default=0)
-    bot_note = (f" Покупает одной и той же суммой ({max(set(pays), key=pays.count)}) почти каждый новый токен — "
-                "похоже на бота-снайпера." if same >= 5 and same >= len(pays) * 0.6 else "")
+    bot_note = (f" Buys with the same amount ({max(set(pays), key=pays.count)}) almost every new token — "
+                "looks like a sniper bot." if same >= 5 and same >= len(pays) * 0.6 else "")
     if sc.judged < 4:
-        sc.verdict = "Мало данных"
-        sc.text = f"Сделок с известным результатом: {sc.judged} — для вывода нужно хотя бы 4." + bot_note
+        sc.verdict = "Not enough data"
+        sc.text = f"Trades with a known outcome: {sc.judged} — at least 4 are needed for a verdict." + bot_note
     else:
         rate = sc.hits / sc.judged
         if rate >= 0.6 and (sc.median or 0) >= 0.05 and dead <= sc.judged * 0.25:
-            sc.verdict = "Умный"
+            sc.verdict = "Smart"
         elif rate <= 0.3 and (sc.median or 0) < 0:
-            sc.verdict = "Чаще в минус"
+            sc.verdict = "Mostly losing"
         else:
-            sc.verdict = "Средне"
-        sc.text = (f"{sc.hits} из {sc.judged} покупок выросли на 10 %+ за сутки"
-                   + (f" (в т.ч. {dead} токенов через сутки уже не торговались — считаю как неудачу)" if dead else "")
-                   + (f"; медиана там, где цена известна: {sc.median * 100:+.1f} %." if sc.median is not None else ".")
+            sc.verdict = "Average"
+        sc.text = (f"{sc.hits} of {sc.judged} buys rose 10%+ within 24 h"
+                   + (f" (including {dead} tokens that stopped trading within 24 h — counted as losses)" if dead else "")
+                   + (f"; median where the price is known: {sc.median * 100:+.1f} %." if sc.median is not None else ".")
                    + bot_note)
     return sc
 
@@ -488,37 +488,37 @@ def find_pump(chain_id: int, token: str, days: int) -> tuple[datetime | None, fl
 def discover(key: str, query: str, progress=lambda *a: None, days: int = 14, max_wallets: int = 12) -> Discovery:
     q = query.strip()
     if q.lower().startswith("0x") and len(q) == 42:
-        tokens = [crypto.TokenInfo(1, q.lower(), "токен", "")]
+        tokens = [crypto.TokenInfo(1, q.lower(), "token", "")]
     else:
         tokens = [t for t in crypto.resolve_token(q) if t.chain_id in crypto.GECKO_NET and crypto.chain_by_id(t.chain_id).free]
     if not tokens:
-        raise crypto.ApiError(f"Не нашёл токен «{q}» в Ethereum, Arbitrum, Polygon.")
+        raise crypto.ApiError(f"Couldn't find token “{q}” on Ethereum, Arbitrum or Polygon.")
     tok = tokens[0]
-    progress(0, 0, f"Ищу самый сильный рост {tok.symbol} за {days} дн…")
+    progress(0, 0, f"Looking for the strongest rise of {tok.symbol} over {days} days…")
     t0, pct = find_pump(tok.chain_id, tok.contract, days)
     if not t0:
-        raise crypto.ApiError(f"Нет истории цены {tok.symbol} на DEX — не с чем сравнить.")
+        raise crypto.ApiError(f"No price history for {tok.symbol} on DEX — nothing to compare with.")
     # кто покупал в 6 часов перед началом роста
     a, b = t0 - timedelta(hours=6), t0 + timedelta(minutes=30)
     center = a + (b - a) / 2
-    wq = finder.WhaleQuery(ticker="" if tok.symbol == "токен" else tok.symbol, contract=tok.contract,
+    wq = finder.WhaleQuery(ticker="" if tok.symbol == "token" else tok.symbol, contract=tok.contract,
                            when_local=center.replace(tzinfo=None), tz=0, tz_explicit=True,
                            chain_hint=tok.chain_id, window_min=int((b - a).total_seconds() // 120))
-    progress(0, 0, f"Собираю покупателей {tok.symbol} перед ростом…")
+    progress(0, 0, f"Collecting buyers of {tok.symbol} before the rise…")
     wr = finder.find_whales(key, wq, progress, top=40, check=300)
-    buyers = [w for w in wr.whales if w.kind.startswith("Покупка") and "Бот" not in w.kind]
+    buyers = [w for w in wr.whales if w.kind.startswith("Buy") and "Bot" not in w.kind]
     ex = crypto.Explorer(key, tok.chain_id)
     scores = []
     for i, w in enumerate(buyers[:max_wallets], 1):
-        progress(i, min(len(buyers), max_wallets), f"Оцениваю кошелёк {i} из {min(len(buyers), max_wallets)}…")
+        progress(i, min(len(buyers), max_wallets), f"Scoring wallet {i} of {min(len(buyers), max_wallets)}…")
         try:
             s = score_wallet(ex, tok.chain_id, w.wallet)
         except crypto.ApiError as e:
-            s = Score(w.wallet, tok.chain_id, verdict="Ошибка", text=str(e)[:120])
+            s = Score(w.wallet, tok.chain_id, verdict="Error", text=str(e)[:120])
         scores.append(s)
-    order = {"Умный": 0, "Средне": 1, "Мало данных": 2, "Чаще в минус": 3, "Ошибка": 4}
+    order = {"Smart": 0, "Average": 1, "Not enough data": 2, "Mostly losing": 3, "Error": 4}
     scores.sort(key=lambda s: (order.get(s.verdict, 9), -(s.hits / s.judged if s.judged else 0)))
-    note = "" if pct >= 0.2 else f"Сильного роста не было (максимум +{pct * 100:.0f} % за сутки) — выводы слабее."
+    note = "" if pct >= 0.2 else f"No strong rise (max +{pct * 100:.0f}% in 24 h) — conclusions are weaker."
     return Discovery(tok, t0, pct, (a, b), scores, buyers, note)
 
 
@@ -546,12 +546,12 @@ def _shared_ok(ex: crypto.Explorer, chain_id: int, f: str, cache: dict) -> tuple
         return cache[f]
     tag = owner.label(chain_id, f)
     if tag:
-        res = (False, f"{tag} — общий сервис, связью не считаем")
+        res = (False, f"{tag} — a shared service, not counted as a link")
     elif ex.is_contract(f):
-        res = (False, "контракт без метки (мост/роутер?) — связью не считаем")
+        res = (False, "unlabeled contract (bridge/router?) — not counted as a link")
     else:
         n = owner._txcount(ex, f)
-        res = (n < 5000, f"{n} исходящих транзакций" + ("" if n < 5000 else " — похоже на сервис, связью не считаем"))
+        res = (n < 5000, f"{n} outgoing transactions" + ("" if n < 5000 else " — looks like a service, not counted as a link"))
     cache[f] = res
     return res
 
@@ -572,14 +572,14 @@ def cluster(ex: crypto.Explorer, chain_id: int, addrs: list[str], progress=lambd
     links: list[Link] = []
     funders: dict[str, list] = {}
     for i, a in enumerate(addrs, 1):
-        progress(i, len(addrs) * 2, f"Откуда пришли первые деньги: {i}/{len(addrs)}…")
+        progress(i, len(addrs) * 2, f"Where the first funds came from: {i}/{len(addrs)}…")
         funders[a] = owner._funders(ex, a, n=3)
     # прямые переводы между кошельками из списка
     for i, a in enumerate(addrs, 1):
-        progress(len(addrs) + i, len(addrs) * 2, f"Переводы между кошельками: {i}/{len(addrs)}…")
+        progress(len(addrs) + i, len(addrs) * 2, f"Transfers between wallets: {i}/{len(addrs)}…")
         for f, _, _ in funders[a]:
             if f in sset and f != a:
-                links.append(Link(f, a, "пополнял его ETH напрямую"))
+                links.append(Link(f, a, "sent it ETH directly"))
         try:
             rows, _ = ex.token_transfers(address=a, sort="desc", max_rows=1000)
         except crypto.ApiError:
@@ -587,7 +587,7 @@ def cluster(ex: crypto.Explorer, chain_id: int, addrs: list[str], progress=lambd
         for t in rows:
             s, r = t.sender.lower(), t.receiver.lower()
             if s == a and r in sset and r != a:
-                links.append(Link(a, r, f"переводил ему {t.token} ({t.time:%d.%m.%Y})"))
+                links.append(Link(a, r, f"sent it {t.token} ({t.time:%d.%m.%Y})"))
     # общий источник денег
     by_src: dict[str, list[str]] = {}
     for a, fs in funders.items():
@@ -607,9 +607,9 @@ def cluster(ex: crypto.Explorer, chain_id: int, addrs: list[str], progress=lambd
         times = {a: next((w for s_, _, w in funders[a] if s_ == f), None) for a in group}
         stamps = {w.replace(microsecond=0) for w in times.values() if w}
         batch = len(stamps) == 1 and len(group) > 1
-        txt = (f"первые деньги — с {f[:10]}… ({why})" +
-               (f"; все {len(group)} пополнены одной пачкой {next(iter(stamps)).astimezone():%d.%m.%Y %H:%M:%S}"
-                if batch else f"; с того же адреса пополнены ещё {len(group) - 1} из списка"))
+        txt = (f"first funds from {f[:10]}… ({why})" +
+               (f"; all {len(group)} funded in one batch {next(iter(stamps)).astimezone():%d.%m.%Y %H:%M:%S}"
+                if batch else f"; the same address also funded {len(group) - 1} from the list"))
         for x in group[1:]:
             links.append(Link(group[0], x, txt))
     # одинаковые ссылки — один раз
@@ -641,13 +641,13 @@ def linked_wallets(ex: crypto.Explorer, chain_id: int, address: str, progress=la
     notes: list[str] = []
     out: dict[str, Linked] = {}
     cache: dict = {}
-    progress(0, 0, "Ищу, откуда пришли первые деньги…")
+    progress(0, 0, "Finding where the first funds came from…")
     for f, amt, when in owner._funders(ex, a, n=2):
         ok, why = _shared_ok(ex, chain_id, f, cache)
         if not ok:
-            notes.append(f"Источник {f[:10]}…: {why}.")
+            notes.append(f"Source {f[:10]}…: {why}.")
             continue
-        progress(0, 0, f"Кого ещё пополнял {f[:10]}…")
+        progress(0, 0, f"Who else was funded by {f[:10]}…")
         try:
             rows = ex._get(module="account", action="txlist", address=f, startblock=0, endblock=99999999,
                            page=1, offset=1000, sort="asc")
@@ -657,9 +657,9 @@ def linked_wallets(ex: crypto.Explorer, chain_id: int, address: str, progress=la
             to = (t.get("to") or "").lower()
             if (t.get("from") or "").lower() == f and to and to != a and int(t.get("value") or 0) > 0 \
                     and t.get("isError", "0") == "0" and to not in out:
-                out[to] = Linked(to, f"тот же источник денег {f[:10]}… ({why})",
+                out[to] = Linked(to, f"same funding source {f[:10]}… ({why})",
                                  datetime.fromtimestamp(int(t["timeStamp"]), timezone.utc), int(t["value"]) / 1e18)
-    progress(0, 0, "Ищу кошельки, которые он сам создал и пополнил…")
+    progress(0, 0, "Finding wallets it created and funded itself…")
     try:
         rows = ex._get(module="account", action="txlist", address=a, startblock=0, endblock=99999999,
                        page=1, offset=1000, sort="asc")
@@ -679,7 +679,7 @@ def linked_wallets(ex: crypto.Explorer, chain_id: int, address: str, progress=la
             continue
         first = [x[0] for x in owner._funders(ex, to, n=2)]
         if a in first:
-            out[to] = Linked(to, "этот кошелёк пополнил его одним из первых", when, amt)
+            out[to] = Linked(to, "this wallet was one of its first funders", when, amt)
     res = sorted(out.values(), key=lambda x: x.when or datetime.min.replace(tzinfo=timezone.utc))
     return res[:limit], notes
 
@@ -798,17 +798,17 @@ def inspect_token(ex: crypto.Explorer, chain_id: int, t: NewToken, watched: dict
     age_h = (datetime.now(timezone.utc) - t.created).total_seconds() / 3600
     smart_in = [watched[a] or a[:10] for a, _, _ in t.first_buyers if a in watched]
     if smart_in:
-        t.flags.append("★ среди первых покупателей ваши кошельки: " + ", ".join(smart_in))
+        t.flags.append("★ your wallets among the first buyers: " + ", ".join(smart_in))
     if t.buys1h >= 10 and t.sells1h == 0:
-        t.flags.append("за час много покупок и ни одной продажи — возможно, продать нельзя (ловушка)")
+        t.flags.append("many buys and no sells in an hour — it may be impossible to sell (honeypot)")
     if t.creator_pct is not None and t.creator_pct >= 20:
-        t.flags.append(f"у создателя {t.creator_pct:.0f} % всех токенов")
+        t.flags.append(f"creator holds {t.creator_pct:.0f}% of supply")
     if t.verified is False:
-        t.flags.append("код контракта закрыт")
+        t.flags.append("contract code not verified")
     if t.creator and t.creator in {a for a, _, _ in t.first_buyers}:
-        t.flags.append("создатель сам среди первых покупателей")
+        t.flags.append("the creator is among the first buyers")
     if age_h < 1:
-        t.flags.append("пулу меньше часа")
+        t.flags.append("pool is less than an hour old")
     return t
 
 
