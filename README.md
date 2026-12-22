@@ -1,7 +1,7 @@
 # DeclTracker — on-chain buyer finder
 
 A Windows desktop app for on-chain analytics. Drop in a screenshot of a trade and it finds the buyer's wallet,
-the exact time and amount, what else that wallet bought, and who is behind it. It also shows live market activity,
+the exact time and amount, what else that wallet bought, and which wallets fund or operate it. It also shows live market activity,
 whale buyers and sellers, wallet holdings, smart-wallet scores, new tokens and linked wallets.
 
 ![Radar](docs/radar.png)
@@ -10,17 +10,40 @@ Data and settings are stored locally in `%APPDATA%\DeclTracker\data.db`. Nothing
 to the public data sources listed below.
 
 ## Getting started
-1. **Download** `DeclTracker-windows.zip` from the [latest release](https://github.com/Zuzjan0v/decl-tracker/releases/latest).
-2. **Unzip** it anywhere (for example `C:\DeclTracker`) and run `DeclTracker.exe`. No Python or installer needed.
-   Windows SmartScreen may warn about an unknown publisher: click **More info → Run anyway**.
-3. **Get a free Etherscan API key**: sign up at [etherscan.io](https://etherscan.io/register), open
-   **API Keys → Add**, and copy the key.
-4. In the app open **Settings** (bottom left), paste the key and click **Check key**. The status at the bottom of the
-   sidebar turns green: *Etherscan connected*.
-5. Optional: install [Ollama](https://ollama.com) and pull a model (for example `ollama pull qwen2.5vl:7b`) to enable
-   **Nova AI** — free-form questions and reading hard screenshots, fully offline.
 
-Run from source instead: Python 3.12, `pip install PySide6 rapidocr onnxruntime pymupdf openpyxl`, then `py main.py`.
+### Option A — run from source (recommended if you want to read the code first)
+Requires Windows 10/11 and Python 3.12.
+```powershell
+git clone https://github.com/Zuzjan0v/decl-tracker.git
+cd decl-tracker
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install PySide6 rapidocr onnxruntime pymupdf openpyxl
+.venv\Scripts\python tests\test_core.py
+.venv\Scripts\python main.py
+```
+Tested with Python 3.12, PySide6 6.12.1, rapidocr 3.10.1 (its default OCR models ship with the package), onnxruntime 1.32,
+pymupdf 2.3 and openpyxl 3.1.5.
+
+### Option B — prebuilt Windows build
+1. Download `DeclTracker-windows.zip` from the [v1.1.1 release](https://github.com/Zuzjan0v/decl-tracker/releases/tag/v1.1.1).
+2. Check the file before unzipping. Its SHA-256 must match the digest GitHub shows for the asset:
+   ```powershell
+   Get-FileHash .\DeclTracker-windows.zip -Algorithm SHA256
+   # 32B90162032A029282F77D813E0E373C63F8AAC73D3D364031D125A00A578FE7
+   ```
+   You can also scan the folder with Microsoft Defender (right-click → Scan with Microsoft Defender).
+3. Unzip and run `DeclTracker.exe`. No Python is needed.
+
+**The build is not code-signed.** It is a hobby project packaged with PyInstaller, so Windows SmartScreen may show an
+"unrecognized app" warning. If you are not comfortable running an unsigned executable, use Option A — it runs exactly
+the code in this repository.
+
+### First run
+1. Get a free Etherscan API key: sign up at [etherscan.io](https://etherscan.io/register), open **API Keys → Add**.
+2. In the app open **Settings** (bottom left), paste the key and click **Check key**. The sidebar status turns green:
+   *Etherscan connected*. The key is stored only in the local database.
+3. Optional: install [Ollama](https://ollama.com) and pull a vision model (for example `ollama pull qwen2.5vl:7b`) to
+   enable **Nova AI** — free-form questions and reading hard screenshots, fully offline.
 
 ## Demo: investigating a transaction
 1. Paste a transaction hash into the search bar (Ctrl+K) and press **Analyze**. Example from Ethereum:
@@ -30,8 +53,9 @@ Run from source instead: Python 3.12, `pip install PySide6 rapidocr onnxruntime 
 
    ![Investigation](docs/investigation.png)
 
-3. Because the buyer is a contract, the app traces who is behind it: the contract creator, the operators that call it,
-   the funding chain back to an exchange (here OKX hot wallets and Disperse.app), and current holdings. All of it is drawn
+3. Because the buyer is a contract, the app traces the on-chain addresses around it: the contract creator, the
+   operators that call it, the funding chain back to an exchange (here wallets labelled OKX by Etherscan, and
+   Disperse.app), and current holdings. These are addresses and public explorer labels, not people. All of it is drawn
    on the **money map** — click any wallet to expand it further.
 
    ![Money map](docs/money_map.png)
@@ -69,10 +93,10 @@ Details:
   amounts, exact times and a chart. Add a "sold" word to search for sellers instead.
   Stocks (TSLA, NVDA, AAPL…) are found through their tokenized versions on-chain (Ondo `TSLAon`, xStocks `TSLAx`);
   regular brokerage purchases are not public.
-- **Wallet card**: who is behind the wallet (contract creator and operators, the funding chain back to an exchange with
+- **Wallet card**: the addresses that control and fund the wallet (contract creator and operators, the funding chain back to an exchange with
   official Etherscan labels — Binance, OKX, KuCoin…, a shared source of funds), current holdings (crypto, stablecoins,
   tokenized stocks, USD value, spam tokens separately) and recent transactions in your local time. If the buyer is a bot
-  or a contract, the owner is traced automatically.
+  or a contract, its creator and operators are traced automatically.
 - Any other question goes to a local **Nova AI** model (Ollama) together with the data found.
 - Sidebar: **Radar**, **Watch and signals**, investigations ("+" or Ctrl+N for a new one), **Declarations**
   (OGE 278-T tables from screenshots/PDF), **Settings**.
@@ -105,15 +129,36 @@ Details:
 - **Binance**: ETH, BTC and other coin prices.
 
 ## Limitations
-- BNB Chain and Avalanche require a paid Etherscan plan.
-- On Bitcoin you see transfers, not sales: trades inside exchanges never reach the blockchain.
-- Purchases inside an exchange (Binance, Bybit) are not on-chain, so their account can't be found.
-- Bonds are not on-chain — there is no crypto account for declaration tables.
-- A round amount with a time rounded to the minute may give several exact matches — then seconds or a hash are needed.
-- The chart shows the market at the time of the trade; it doesn't prove that this particular trade moved the price.
+- **No identity attribution.** The app works with public blockchain data: addresses, amounts, times and public explorer
+  labels (for example "Binance 14"). It does not identify real people and does not claim to. A name is not stored on-chain;
+  only an exchange can link an account to a person, and only on an official request.
+- **Heuristics, not proof.** "Linked wallets", "smart wallet" scores and "bot" flags are inferred from on-chain patterns
+  (shared funding source, transfers between addresses, past price moves). Shared funding can mean one owner, but also a
+  family, a company or a payout service. Past results do not predict future ones.
+- **Trades inside exchanges are invisible.** Purchases on Binance, Bybit and other exchanges never reach the blockchain,
+  so their account can't be found. On Bitcoin you see transfers, not sales.
+- **Matching can be ambiguous.** A round amount with a time rounded to the minute may give several exact matches — then
+  seconds or the transaction hash are needed. The price chart shows the market at that moment; it doesn't prove that a
+  single trade moved the price.
+- **Coverage.** BNB Chain and Avalanche require a paid Etherscan plan. On Base, a public node can't return one wallet's history.
+- **Bonds are not on-chain** — declaration tables have no crypto account to find.
+- **Not financial advice.** The data is for research and learning.
+
+## Tests
+`tests/test_core.py` runs offline (no network, no API key) and covers declaration-table parsing, crypto screenshot
+field extraction, implied trade price and chart cross-check, and database de-duplication.
+Result on the v1.1.1 code:
+```
+> py tests\test_core.py
+ok test_bond_rows
+ok test_filer_from_filename
+ok test_crypto_fields
+ok test_implied_price_and_chart
+ok test_db_dedupe
+```
 
 ## Development
 Source: `tracker/` (`chat.py` — investigation screen, `radarui.py` / `radar.py` — Radar, `mapview.py` — money map,
 `finder.py` — search, `crypto.py` — blockchain access and charts, `btc.py` — Bitcoin, `edge.py` / `edgeui.py` — watch
-and signals). Run with `py main.py`, tests with `py tests/test_core.py`.
+and signals). Run with `py main.py`.
 Dependencies: PySide6, rapidocr, onnxruntime, pymupdf, openpyxl. Built with PyInstaller.
